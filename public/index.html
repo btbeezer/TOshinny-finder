@@ -53,6 +53,7 @@
     background: var(--card); border: 1px solid var(--line); border-radius: 12px;
     padding: 12px 14px; margin-bottom: 8px;
   }
+  .session.done { opacity: .5; }
   .session.now { border-color: var(--now); box-shadow: 0 0 0 1px var(--now) inset; }
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
   .time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -418,7 +419,7 @@
     const base = sessions.filter((s) => {
       const r = RINKS[s.rink];
       if (s.date < now.date) return false;
-      if (s.date === now.date && s.end <= now.minutes) return false;
+      if (s.date === now.date && s.end <= now.minutes && date !== now.date) return false; // finished today: shown greyed only when "today" is picked
       if (!indoor && r.indoor) return false;
       if (area && r.area !== area) return false;
       if (rink && String(s.rink) !== rink) return false;
@@ -446,7 +447,9 @@
       return;
     }
     const rinkCount = new Set(shown.map((s) => s.rink)).size;
+    const finished = shown.filter((s) => s.date === now.date && s.end <= now.minutes).length;
     el.count.textContent = `${shown.length.toLocaleString()} session${shown.length === 1 ? "" : "s"} at ${rinkCount} rink${rinkCount === 1 ? "" : "s"}` +
+      (finished ? ` (${finished === shown.length ? (finished === 1 ? "it's" : "all") : finished} already finished)` : "") +
       (shown.length > MAX_SHOWN ? `. Showing the next ${MAX_SHOWN}; pick an area, rink or date to narrow it down.` : "");
 
     const frag = document.createDocumentFragment();
@@ -462,10 +465,11 @@
         else if (s.date === addDays(now.date, 1)) h.insertAdjacentHTML("beforeend", "<small>Tomorrow</small>");
         frag.appendChild(h);
       }
+      const done = s.date === now.date && s.end <= now.minutes;
       const live = s.date === now.date && s.start <= now.minutes && now.minutes < s.end;
       const card = document.createElement("div");
       const c = CLOSURES[s.rink];
-      card.className = "session" + (c && c.closed ? " closed" : live ? " now" : "");
+      card.className = "session" + (done ? " done" : c && c.closed ? " closed" : live ? " now" : "");
       const url = `https://www.toronto.ca/data/parks/prd/facilities/complex/${s.rink}/index.html`;
       card.innerHTML = `
         <div class="row">
@@ -473,7 +477,7 @@
           <a class="rink" href="${url}" target="_blank" rel="noopener"></a>
         </div>
         <div class="row"><span></span><span class="where"></span></div>
-        <div class="tags">${c ? `<span class="tag ${c.closed ? "bad" : "warn"} cl"></span>` : ""}${live && !(c && c.closed) ? '<span class="tag live">On now</span>' : ""}${r.indoor ? '<span class="tag indoor">Indoor</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
+        <div class="tags">${done ? '<span class="tag">Finished</span>' : ""}${c ? `<span class="tag ${c.closed ? "bad" : "warn"} cl"></span>` : ""}${live && !(c && c.closed) ? '<span class="tag live">On now</span>' : ""}${r.indoor ? '<span class="tag indoor">Indoor</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
       card.querySelector(".rink").textContent = r.name;
       card.querySelector(".where").textContent = [r.where, r.area].filter(Boolean).join(" · ");
       card.querySelector(".t").textContent = s.title;
