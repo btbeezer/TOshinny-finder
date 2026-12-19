@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>East End Shinny Finder</title>
-<meta name="description" content="Drop-in shinny times at east-end Toronto outdoor rinks, from City of Toronto open data.">
+<title>Magnin's Magic ODR Finder</title>
+<meta name="description" content="Drop-in shinny times at Toronto's outdoor rinks, from City of Toronto open data.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏒</text></svg>">
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --ink: #16181d; --muted: #5f6672; --line: #e3e6eb;
     --accent: #1d5fd1; --accent-soft: #e8f0fd; --chip: #eef0f3; --now: #0f8a4b; --now-soft: #e3f5ea;
+    --ice-top: #dff1ff; --ice-bottom: #f7fbff; --outline: #16181d;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #111316; --card: #1a1d22; --ink: #eceef1; --muted: #9aa1ac; --line: #2b2f36;
       --accent: #7fb0ff; --accent-soft: #1c2b44; --chip: #262a31; --now: #4fd08b; --now-soft: #17301f;
+      --ice-top: #1b3550; --ice-bottom: #15202d;
     }
   }
   * { box-sizing: border-box; }
@@ -22,8 +24,19 @@
     margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
-  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px 16px 48px; }
+
+  .hero {
+    background: linear-gradient(180deg, var(--ice-top), var(--ice-bottom));
+    border: 1px solid var(--line); border-radius: 18px;
+    padding: 14px 12px 16px; margin-bottom: 14px; text-align: center; overflow: hidden;
+  }
+  .art { display: flex; justify-content: center; align-items: flex-end; gap: 4px; }
+  .art svg { height: 96px; width: auto; flex: 0 1 auto; }
+  .art .puck { height: 64px; margin-bottom: 4px; }
+  h1 { font-size: 1.7rem; margin: 8px 0 0; letter-spacing: -0.01em; line-height: 1.15; }
+  h1 .magic { color: var(--accent); }
+
   .intro { color: var(--muted); margin: 0 0 16px; font-size: 0.95rem; }
   .intro a { color: var(--accent); }
   .filters {
@@ -32,12 +45,13 @@
   }
   .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); font-weight: 600; }
   .filters .full { grid-column: 1 / -1; }
-  input[type=number], select {
+  select {
     font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
     border-radius: 10px; padding: 10px 12px; width: 100%; min-height: 44px;
   }
   .check { flex-direction: row !important; align-items: center; gap: 10px !important; font-size: 0.95rem !important; color: var(--ink) !important; font-weight: 500 !important; }
-  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+  .count { color: var(--muted); font-size: 0.85rem; margin: -6px 0 6px; }
   .day { font-weight: 700; margin: 22px 0 8px; font-size: 1rem; position: sticky; top: 0; background: var(--bg); padding: 6px 0; z-index: 1; }
   .day small { color: var(--muted); font-weight: 500; margin-left: 6px; }
   .session {
@@ -46,23 +60,68 @@
   }
   .session.now { border-color: var(--now); box-shadow: 0 0 0 1px var(--now) inset; }
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  .time { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rink { color: var(--accent); font-weight: 600; text-decoration: none; text-align: right; }
   .rink:hover { text-decoration: underline; }
+  .where { color: var(--muted); font-size: 0.85rem; text-align: right; }
   .tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
   .tag { background: var(--chip); color: var(--muted); border-radius: 999px; padding: 2px 9px; font-size: 0.8rem; }
   .tag.live { background: var(--now-soft); color: var(--now); font-weight: 700; }
+  .tag.indoor { background: var(--accent-soft); color: var(--accent); }
   .status { text-align: center; color: var(--muted); padding: 28px 0; }
   .status button { margin-top: 10px; font: inherit; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
+  @media (max-width: 420px) { .art svg { height: 76px; } .art .puck { height: 50px; } h1 { font-size: 1.45rem; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>East End Shinny Finder</h1>
+  <header class="hero">
+    <div class="art" aria-hidden="true">
+      <!-- Cartoon hockey stick -->
+      <svg class="stick" viewBox="0 0 120 140" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="var(--outline)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M78 6 L92 10 L44 112 L30 108 Z" fill="#e8a74f"/>
+          <path d="M80 7 L90 10 L84 23 L74 20 Z" fill="#2b2f36"/>
+          <path d="M30 108 L44 112 L40 124 Q38 130 30 130 L6 130 Q2 130 2 125 L2 120 Q2 116 7 116 L27 116 Z" fill="#f2f2f2"/>
+          <path d="M14 117 L10 129 M22 117 L18 129 M30 114 L26 129" fill="none" stroke-width="3"/>
+        </g>
+        <path d="M85 14 L52 84" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <!-- Cartoon puck -->
+      <svg class="puck" viewBox="0 0 110 80" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="var(--outline)" stroke-width="4" stroke-linecap="round" fill="none">
+          <path d="M6 30 L20 30 M2 44 L18 44 M8 58 L22 58"/>
+        </g>
+        <g stroke="var(--outline)" stroke-width="4" stroke-linejoin="round">
+          <path d="M30 34 L30 52 A36 14 0 0 0 102 52 L102 34 Z" fill="#23262b"/>
+          <ellipse cx="66" cy="34" rx="36" ry="14" fill="#3a3f47"/>
+        </g>
+        <ellipse cx="56" cy="31" rx="14" ry="4" fill="#fff" fill-opacity=".35"/>
+        <path d="M88 10 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z" fill="#ffd23f" stroke="var(--outline)" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+      <!-- Cartoon skate -->
+      <svg class="skate" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="var(--outline)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M34 8 L72 8 Q78 8 78 14 L78 58 Q78 66 88 70 L118 82 Q130 87 130 98 L130 104 L20 104 L20 64 Q20 52 26 40 L28 14 Q28 8 34 8 Z" fill="#d63a3a"/>
+          <path d="M28 14 Q28 8 34 8 L72 8 Q78 8 78 14 L78 24 L28 24 Z" fill="#23262b"/>
+          <path d="M20 96 L130 96 L130 104 L20 104 Z" fill="#23262b"/>
+          <path d="M34 104 L38 114 M112 104 L108 114" fill="none"/>
+          <path d="M14 114 L126 114 Q134 114 134 120 Q134 126 126 126 L22 126 Q12 126 10 118 Q10 114 14 114 Z" fill="#cfd8e3"/>
+        </g>
+        <g stroke="#fff" stroke-width="3.5" stroke-linecap="round">
+          <path d="M60 32 L74 38 M60 42 L76 48 M62 52 L80 60 M66 62 L86 70"/>
+        </g>
+        <path d="M24 122 L120 122" stroke="#fff" stroke-opacity=".8" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M8 20 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z" fill="#ffd23f" stroke="var(--outline)" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <h1>Magnin's <span class="magic">Magic</span> ODR Finder</h1>
+  </header>
+
   <p class="intro">
-    Drop-in shinny at east-end outdoor rinks, pulled from City of Toronto open data.
+    Drop-in shinny at Toronto's outdoor rinks, pulled from City of Toronto open data.
     Rinks close for weather and maintenance, so check the
     <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's rink closures page</a>
     before heading out.
@@ -70,19 +129,33 @@
 
   <form class="filters" id="filters" onsubmit="return false">
     <label>Player age
-      <input type="number" id="age" inputmode="numeric" min="0" max="99" placeholder="Any">
+      <select id="age">
+        <option value="">Any age</option>
+        <option value="0-5">Early years (0–5)</option>
+        <option value="6-12">Child (6–12)</option>
+        <option value="13-18">Youth (13–18)</option>
+        <option value="19-59">Adult (19+)</option>
+        <option value="60-120">Older adult (60+)</option>
+      </select>
+    </label>
+    <label>Area
+      <select id="area"><option value="">All of Toronto</option></select>
     </label>
     <label>Rink
       <select id="rink"><option value="">All rinks</option></select>
     </label>
-    <label class="full">Date
+    <label>Date
       <select id="date"><option value="">All upcoming dates</option></select>
     </label>
     <label class="check full">
       <input type="checkbox" id="girls"> Girls &amp; women only sessions
     </label>
+    <label class="check full">
+      <input type="checkbox" id="indoor"> Include indoor arenas
+    </label>
   </form>
 
+  <p class="count" id="count"></p>
   <div id="list"><p class="status">Loading schedule…</p></div>
 
   <footer id="footer">
@@ -93,19 +166,14 @@
 
 <script>
 (() => {
-  // City of Toronto Location IDs -> display names
-  const RINKS = {
-    327: "Dieppe", 70: "Greenwood", 1220: "Hodgson", 155: "Jimmie Simpson",
-    107: "Kew Gardens", 145: "Monarch Park", 343: "Riverdale East", 306: "Withrow",
-  };
-  const RESOURCE_ID = "c99ec04f-4540-482c-9ee4-efb38774eab4";
-  const CKAN = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/datastore_search";
   const TZ = "America/Toronto";
   const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const MAX_SHOWN = 400; // keep the page quick when no filters are set
 
   const $ = (id) => document.getElementById(id);
-  const el = { age: $("age"), rink: $("rink"), date: $("date"), girls: $("girls"), list: $("list") };
+  const el = { age: $("age"), area: $("area"), rink: $("rink"), date: $("date"), girls: $("girls"), indoor: $("indoor"), list: $("list"), count: $("count") };
   let sessions = [];
+  let RINKS = {};
 
   // ---------- time helpers (always Toronto time) ----------
   function torontoNow() {
@@ -116,7 +184,7 @@
     return { date: `${p.year}-${p.month}-${p.day}`, minutes: +p.hour * 60 + +p.minute };
   }
   const fmtTime = (m) => {
-    const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0");
+    const h = Math.floor(m / 60) % 24, mm = String(m % 60).padStart(2, "0");
     return `${((h + 11) % 12) + 1}:${mm} ${h < 12 ? "AM" : "PM"}`;
   };
   const fmtDate = (iso, opts = { weekday: "long", month: "long", day: "numeric" }) =>
@@ -127,123 +195,119 @@
   };
 
   // ---------- data ----------
-  async function fetchRecords() {
-    // 1) Our own cached endpoint (Cloudflare Pages Function)
-    try {
-      const r = await fetch("/api/schedule", { headers: { Accept: "application/json" } });
-      if (r.ok && (r.headers.get("content-type") || "").includes("json")) {
-        const j = await r.json();
-        if (Array.isArray(j.records)) return j.records;
-      }
-    } catch (_) {}
-    // 2) Fallback: straight to the City API (works if the browser allows it)
-    const params = new URLSearchParams({
-      resource_id: RESOURCE_ID,
-      filters: JSON.stringify({ "Location ID": Object.keys(RINKS).map(Number) }),
-      limit: "20000",
-    });
-    const r = await fetch(`${CKAN}?${params}`);
-    if (!r.ok) throw new Error(`City data service returned ${r.status}`);
+  async function fetchData() {
+    const r = await fetch("/api/schedule", { headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error(`Schedule service returned ${r.status}`);
     const j = await r.json();
-    return j.result.records;
+    if (!Array.isArray(j.sessions) || !j.rinks) throw new Error("Unexpected schedule format");
+    return j;
   }
 
-  const num = (v) => {
-    if (v === null || v === undefined || v === "" || /none/i.test(String(v))) return null;
-    const n = parseFloat(v); return Number.isFinite(n) ? n : null;
-  };
-
-  function normalize(records) {
+  function expand(raw) {
     const out = [];
-    const seen = new Set();
-    for (const r of records) {
-      const title = (r["Course Title"] || "").trim();
-      if (!/shinny/i.test(title)) continue;
-      const rink = +r["Location ID"];
-      if (!RINKS[rink]) continue;
-      const start = (+r["Start Hour"]) * 60 + (+r["Start Minute"] || 0);
-      const end = (+r["End Hour"]) * 60 + (+r["End Min"] || 0);
-      const first = String(r["First Date"] || "").slice(0, 10);
-      const last = String(r["Last Date"] || first).slice(0, 10);
-      if (!first) continue;
-      // Most rows are single-day; expand any multi-day range on its weekday.
+    for (const r of raw) {
+      if (!RINKS[r.l]) continue;
       const dates = [];
-      if (first === last) dates.push(first);
+      if (r.f === r.z) dates.push(r.f);
       else {
-        const dow = DAYS.indexOf(r["DayOftheWeek"]);
-        for (let d = first, i = 0; d <= last && i < 400; d = addDays(d, 1), i++) {
+        // Most rows are single-day; expand any multi-day range on its weekday.
+        const dow = DAYS.indexOf(r.w);
+        for (let d = r.f, i = 0; d <= r.z && i < 400; d = addDays(d, 1), i++) {
           if (dow < 0 || new Date(d + "T12:00:00Z").getUTCDay() === dow) dates.push(d);
         }
       }
       for (const date of dates) {
-        const key = `${rink}|${date}|${start}|${title}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({ rink, title, date, start, end, ageMin: num(r["Age Min"]), ageMax: num(r["Age Max"]) });
+        out.push({ rink: r.l, title: r.t, date, start: r.s, end: r.e, ageMin: r.a, ageMax: r.b });
       }
     }
-    out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start || RINKS[a.rink].localeCompare(RINKS[b.rink]));
+    out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start || RINKS[a.rink].name.localeCompare(RINKS[b.rink].name));
     return out;
   }
 
   // ---------- UI ----------
-  const STORE = "shinny-filters-v1";
+  const STORE = "odr-filters-v2";
   function saveFilters() {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ age: el.age.value, rink: el.rink.value, girls: el.girls.checked }));
+      localStorage.setItem(STORE, JSON.stringify({
+        age: el.age.value, area: el.area.value, rink: el.rink.value, girls: el.girls.checked, indoor: el.indoor.checked,
+      }));
     } catch (_) {}
   }
   function loadFilters() {
     try {
       const f = JSON.parse(localStorage.getItem(STORE) || "{}");
-      if (f.age) el.age.value = f.age;
-      if (f.rink && RINKS[f.rink]) el.rink.value = f.rink;
+      if (f.age && [...el.age.options].some((o) => o.value === f.age)) el.age.value = f.age;
+      el.indoor.checked = !!f.indoor;
       el.girls.checked = !!f.girls;
+      if (f.area && [...el.area.options].some((o) => o.value === f.area)) el.area.value = f.area;
+      fillRinks();
+      if (f.rink && [...el.rink.options].some((o) => o.value === f.rink)) el.rink.value = f.rink;
     } catch (_) {}
   }
 
+  function fillRinks() {
+    const keep = el.rink.value;
+    el.rink.length = 1;
+    const area = el.area.value, indoor = el.indoor.checked;
+    Object.entries(RINKS)
+      .filter(([, r]) => (!area || r.area === area) && (indoor || !r.indoor))
+      .sort((a, b) => a[1].name.localeCompare(b[1].name))
+      .forEach(([id, r]) => el.rink.add(new Option(r.name + (r.indoor ? " (indoor)" : ""), id)));
+    el.rink.value = [...el.rink.options].some((o) => o.value === keep) ? keep : "";
+  }
+
   function buildSelects(upcoming, today) {
-    Object.entries(RINKS).sort((a, b) => a[1].localeCompare(b[1])).forEach(([id, name]) => {
-      el.rink.add(new Option(name, id));
-    });
+    [...new Set(Object.values(RINKS).map((r) => r.area).filter(Boolean))].sort()
+      .forEach((a) => el.area.add(new Option(a, a)));
     [...new Set(upcoming.map((s) => s.date))].forEach((d) => {
       const label = (d === today ? "Today, " : d === addDays(today, 1) ? "Tomorrow, " : "") + fmtDate(d);
       el.date.add(new Option(label, d));
     });
+    fillRinks();
   }
 
   function ageLabel(s) {
     if (s.ageMin === null && s.ageMax === null) return "All ages";
-    if (s.ageMax === null) return `Ages ${s.ageMin}+`;
+    if (s.ageMax === null) return s.ageMin ? `Ages ${s.ageMin}+` : "All ages";
     return `Ages ${s.ageMin ?? 0}–${s.ageMax}`;
   }
 
   function render() {
     const now = torontoNow();
-    const age = num(el.age.value);
-    const rink = el.rink.value, date = el.date.value, girls = el.girls.checked;
+    const [gMin, gMax] = el.age.value ? el.age.value.split("-").map(Number) : [null, null];
+    const area = el.area.value, rink = el.rink.value, date = el.date.value;
+    const girls = el.girls.checked, indoor = el.indoor.checked;
 
     const shown = sessions.filter((s) => {
+      const r = RINKS[s.rink];
       if (s.date < now.date) return false;
       if (s.date === now.date && s.end <= now.minutes) return false;
+      if (!indoor && r.indoor) return false;
+      if (area && r.area !== area) return false;
       if (rink && String(s.rink) !== rink) return false;
       if (date && s.date !== date) return false;
       if (girls && !/girls|women/i.test(s.title)) return false;
-      if (age !== null) {
-        if (s.ageMin !== null && age < s.ageMin) return false;
-        if (s.ageMax !== null && age > s.ageMax) return false;
+      if (gMin !== null) {
+        // Show the session if its age range overlaps the chosen age group.
+        if (s.ageMin !== null && s.ageMin > gMax) return false;
+        if (s.ageMax !== null && s.ageMax < gMin) return false;
       }
       return true;
     });
 
     if (!shown.length) {
+      el.count.textContent = "";
       el.list.innerHTML = `<p class="status">No shinny sessions match those filters.</p>`;
       return;
     }
+    const rinkCount = new Set(shown.map((s) => s.rink)).size;
+    el.count.textContent = `${shown.length.toLocaleString()} session${shown.length === 1 ? "" : "s"} at ${rinkCount} rink${rinkCount === 1 ? "" : "s"}` +
+      (shown.length > MAX_SHOWN ? `. Showing the next ${MAX_SHOWN}; pick an area, rink or date to narrow it down.` : "");
 
     const frag = document.createDocumentFragment();
     let lastDate = null;
-    for (const s of shown) {
+    for (const s of shown.slice(0, MAX_SHOWN)) {
+      const r = RINKS[s.rink];
       if (s.date !== lastDate) {
         lastDate = s.date;
         const h = document.createElement("div");
@@ -262,8 +326,10 @@
           <span class="time">${fmtTime(s.start)} – ${fmtTime(s.end)}</span>
           <a class="rink" href="${url}" target="_blank" rel="noopener"></a>
         </div>
-        <div class="tags">${live ? '<span class="tag live">On now</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
-      card.querySelector(".rink").textContent = RINKS[s.rink];
+        <div class="row"><span></span><span class="where"></span></div>
+        <div class="tags">${live ? '<span class="tag live">On now</span>' : ""}${r.indoor ? '<span class="tag indoor">Indoor</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
+      card.querySelector(".rink").textContent = r.name;
+      card.querySelector(".where").textContent = [r.where, r.area].filter(Boolean).join(" · ");
       card.querySelector(".t").textContent = s.title;
       frag.appendChild(card);
     }
@@ -272,12 +338,18 @@
 
   async function init() {
     try {
-      sessions = normalize(await fetchRecords());
+      const data = await fetchData();
+      RINKS = data.rinks;
+      sessions = expand(data.sessions);
       const today = torontoNow().date;
       buildSelects(sessions.filter((s) => s.date >= today), today);
       loadFilters();
       render();
-      ["input", "change"].forEach((ev) => document.getElementById("filters").addEventListener(ev, () => { saveFilters(); render(); }));
+      const form = $("filters");
+      form.addEventListener("change", (e) => {
+        if (e.target === el.area || e.target === el.indoor) fillRinks();
+        saveFilters(); render();
+      });
       setInterval(render, 60 * 1000); // keep "On now" and past sessions current
     } catch (err) {
       console.error(err);

@@ -1,18 +1,22 @@
 // Cloudflare Worker: serves the static site from ./public and answers GET /api/schedule.
-// /api/schedule pulls drop-in sessions for the east-end outdoor rinks from the
-// City of Toronto open data API, keeps only shinny, and caches the result for 6 hours.
+// /api/schedule pulls every drop-in shinny and pick-up hockey session in the City of
+// Toronto open data, adds each rink's name, area and indoor/outdoor type, and caches
+// the result for 6 hours (the cache only works on a custom domain, not *.workers.dev).
 
-const RESOURCE_ID = "c99ec04f-4540-482c-9ee4-efb38774eab4"; // "Drop-in" table
 const API = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/datastore_search";
+// "Registered Programs and Drop In Courses Offering" dataset
+const DROP_IN = "c99ec04f-4540-482c-9ee4-efb38774eab4";
+const LOCATIONS = "f23ac1ad-6f46-4b59-811f-eb34be9b1f7a";
+const FACILITIES = "e16505dc-f106-4b58-a689-ed0a2b8b0b69";
 
-// City of Toronto Location IDs (Locations table, same dataset)
-const RINK_IDS = [327, 70, 1220, 155, 107, 145, 343, 306];
-
-const FIELDS = [
+const SESSION_FIELDS = [
   "Location ID", "Course Title", "Age Min", "Age Max",
   "Start Hour", "Start Minute", "End Hour", "End Min",
   "First Date", "Last Date", "DayOftheWeek",
 ];
+
+// Ice hockey drop-ins only: shinny and "Pick Up Hockey", not ball hockey.
+const IS_ICE_HOCKEY = /shinny|pick[\s-]?up hockey/i;
 
 const CACHE_SECONDS = 6 * 60 * 60;
 
@@ -26,39 +30,99 @@ export default {
   },
 };
 
+async function ckan(params) {
+  const qs = new URLSearchParams(params);
+  const r = await fetch(`${API}?${qs}`, { headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error(`City of Toronto data service returned ${r.status}.`);
+  const body = await r.json();
+  if (!body?.success) throw new Error("City of Toronto data service returned an error.");
+  return body.result.records || [];
+}
+
+const searchSessions = (word) =>
+  ckan({
+    resource_id: DROP_IN,
+    q: JSON.stringify({ "Course Title": word }),
+    fields: SESSION_FIELDS.join(","),
+    limit: "32000",
+  });
+
+const ageNum = (v) => {
+  if (v === null || v === undefined || v === "" || /none/i.test(String(v))) return null;
+  const n = parseFloat(v);
+  return Number.isFinite(n) && n < 90 ? n : null; // the City uses 98 to mean "no upper limit"
+};
+
 async function schedule(request, ctx) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/schedule?v=1", request.url).toString());
+  const cacheKey = new Request(new URL("/api/schedule?v=3", request.url).toString());
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
-  const params = new URLSearchParams({
-    resource_id: RESOURCE_ID,
-    filters: JSON.stringify({ "Location ID": RINK_IDS }),
-    fields: FIELDS.join(","),
-    limit: "20000",
-  });
-
-  let upstream;
+  let payload;
   try {
-    upstream = await fetch(`${API}?${params}`, { headers: { Accept: "application/json" } });
+    const [shinny, hockey, indoor] = await Promise.all([
+      searchSessions("shinny"),
+      searchSessions("hockey"),
+      ckan({
+        resource_id: FACILITIES,
+        filters: JSON.stringify({ "Facility Type (Display Name)": "Indoor Rink" }),
+        fields: "Location ID",
+        limit: "5000",
+      }),
+    ]);
+
+    const seen = new Set();
+    const sessions = [];
+    for (const r of [...shinny, ...hockey]) {
+      const title = (r["Course Title"] || "").trim();
+      if (!IS_ICE_HOCKEY.test(title)) continue;
+      const s = {
+        l: +r["Location ID"],
+        t: title,
+        a: ageNum(r["Age Min"]),
+        b: ageNum(r["Age Max"]),
+        s: (+r["Start Hour"]) * 60 + (+r["Start Minute"] || 0),
+        e: (+r["End Hour"]) * 60 + (+r["End Min"] || 0),
+        f: String(r["First Date"] || "").slice(0, 10),
+        z: String(r["Last Date"] || r["First Date"] || "").slice(0, 10),
+        w: r["DayOftheWeek"] || "",
+      };
+      if (!s.f) continue;
+      const key = `${s.l}|${s.t}|${s.s}|${s.e}|${s.f}|${s.z}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      sessions.push(s);
+    }
+
+    const ids = [...new Set(sessions.map((s) => s.l))];
+    const indoorIds = new Set(indoor.map((r) => +r["Location ID"]));
+    const locs = ids.length
+      ? await ckan({
+          resource_id: LOCATIONS,
+          filters: JSON.stringify({ "Location ID": ids }),
+          fields: "Location ID,Location Name,District,Intersection",
+          limit: "5000",
+        })
+      : [];
+
+    const clean = (v) => (v && !/^none$/i.test(String(v).trim()) ? String(v).trim() : "");
+    const rinks = {};
+    for (const id of ids) rinks[id] = { name: `Location ${id}`, area: "", where: "", indoor: indoorIds.has(id) };
+    for (const r of locs) {
+      const id = +r["Location ID"];
+      if (!rinks[id]) continue;
+      rinks[id].name = clean(r["Location Name"]) || rinks[id].name;
+      rinks[id].area = clean(r["District"]);
+      rinks[id].where = clean(r["Intersection"]);
+    }
+
+    payload = { fetched: new Date().toISOString(), rinks, sessions };
   } catch (err) {
-    return json({ error: "Could not reach the City of Toronto data service." }, 502);
-  }
-  if (!upstream.ok) {
-    return json({ error: `City of Toronto data service returned ${upstream.status}.` }, 502);
+    return json({ error: err.message || "Could not reach the City of Toronto data service." }, 502);
   }
 
-  const body = await upstream.json();
-  const records = (body?.result?.records || []).filter((r) =>
-    /shinny/i.test(r["Course Title"] || "")
-  );
-
-  const res = json(
-    { fetched: new Date().toISOString(), records },
-    200,
-    { "Cache-Control": `public, max-age=900, s-maxage=${CACHE_SECONDS}` }
-  );
+  const res = json(payload, 200, { "Cache-Control": `public, max-age=900, s-maxage=${CACHE_SECONDS}` });
   ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
 }
