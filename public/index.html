@@ -8,16 +8,10 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏒</text></svg>">
 <style>
   :root {
+    color-scheme: light;
     --bg: #f6f7f9; --card: #fff; --ink: #16181d; --muted: #5f6672; --line: #e3e6eb;
     --accent: #1d5fd1; --accent-soft: #e8f0fd; --chip: #eef0f3; --now: #0f8a4b; --now-soft: #e3f5ea;
     --ice-top: #dff1ff; --ice-bottom: #f7fbff; --outline: #16181d;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #111316; --card: #1a1d22; --ink: #eceef1; --muted: #9aa1ac; --line: #2b2f36;
-      --accent: #7fb0ff; --accent-soft: #1c2b44; --chip: #262a31; --now: #4fd08b; --now-soft: #17301f;
-      --ice-top: #1b3550; --ice-bottom: #15202d;
-    }
   }
   * { box-sizing: border-box; }
   body {
@@ -102,7 +96,6 @@
 
   /* closures */
   :root { --bad: #c62828; --bad-soft: #fde8e8; --warn: #8a5a00; --warn-soft: #fff4d6; }
-  @media (prefers-color-scheme: dark) { :root { --bad: #ff6b6b; --bad-soft: #3a1a1a; --warn: #ffc94d; --warn-soft: #3a2f12; } }
   .session.closed { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad) inset; }
   .tag.bad { background: var(--bad-soft); color: var(--bad); font-weight: 700; }
   .tag.warn { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
@@ -173,7 +166,7 @@
     Drop-in shinny at Toronto's outdoor rinks, pulled from City of Toronto open data.
     Rinks close for weather and maintenance, so check the
     <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's rink closures page</a>
-    before heading out.
+    before heading out, or see the live closures list <a href="#closures-section">below</a>.
   </p>
 
   <form class="filters" id="filters" onsubmit="return false">
@@ -210,7 +203,7 @@
   <p class="count" id="count"></p>
   <div id="list"><p class="status">Loading schedule…</p></div>
 
-  <section class="closures" aria-live="polite">
+  <section class="closures" id="closures-section" aria-live="polite">
     <h2>Rink closures &amp; alerts</h2>
     <p class="sub" id="closuresub">Checking the City for closures…</p>
     <div id="closures"></div>
