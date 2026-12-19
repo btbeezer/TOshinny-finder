@@ -32,11 +32,19 @@ export default {
 
 async function ckan(params) {
   const qs = new URLSearchParams(params);
-  const r = await fetch(`${API}?${qs}`, { headers: { Accept: "application/json" } });
-  if (!r.ok) throw new Error(`City of Toronto data service returned ${r.status}.`);
-  const body = await r.json();
-  if (!body?.success) throw new Error("City of Toronto data service returned an error.");
-  return body.result.records || [];
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(`${API}?${qs}`, { headers: { Accept: "application/json" } });
+      if (!r.ok) throw new Error(`City of Toronto data service returned ${r.status}.`);
+      const body = await r.json();
+      if (!body?.success) throw new Error("City of Toronto data service returned an error.");
+      return body.result.records || [];
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 const searchSessions = (word) =>
@@ -122,7 +130,7 @@ async function schedule(request, ctx) {
     return json({ error: err.message || "Could not reach the City of Toronto data service." }, 502);
   }
 
-  const res = json(payload, 200, { "Cache-Control": `public, max-age=900, s-maxage=${CACHE_SECONDS}` });
+  const res = json(payload, 200, { "Cache-Control": `public, max-age=300, s-maxage=${CACHE_SECONDS}` });
   ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
 }
