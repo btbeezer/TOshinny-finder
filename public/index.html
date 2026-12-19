@@ -123,6 +123,7 @@
   dialog.bio button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--accent); color: #fff; cursor: pointer; float: right; }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
+  footer .disclaimer { display: block; color: var(--ink); font-size: 0.85rem; margin-bottom: 6px; }
   @media (max-width: 420px) { .art { gap: 2px; } .art svg { height: 64px; } .art .puck { height: 42px; } .art .magnin { height: 84px; } h1 { font-size: 1.45rem; } }
 </style>
 </head>
@@ -189,20 +190,32 @@
         <ellipse cx="56" cy="31" rx="14" ry="4" fill="#fff" fill-opacity=".35"/>
         <path d="M88 10 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z" fill="#ffd23f" stroke="var(--outline)" stroke-width="2.5" stroke-linejoin="round"/>
       </svg>
-      <!-- Cartoon skate -->
+      <!-- Cartoon hockey skate -->
       <svg class="skate" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
         <g stroke="var(--outline)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-          <path d="M34 8 L72 8 Q78 8 78 14 L78 58 Q78 66 88 70 L118 82 Q130 87 130 98 L130 104 L20 104 L20 64 Q20 52 26 40 L28 14 Q28 8 34 8 Z" fill="#d63a3a"/>
-          <path d="M28 14 Q28 8 34 8 L72 8 Q78 8 78 14 L78 24 L28 24 Z" fill="#23262b"/>
-          <path d="M20 96 L130 96 L130 104 L20 104 Z" fill="#23262b"/>
-          <path d="M34 104 L38 114 M112 104 L108 114" fill="none"/>
-          <path d="M14 114 L126 114 Q134 114 134 120 Q134 126 126 126 L22 126 Q12 126 10 118 Q10 114 14 114 Z" fill="#cfd8e3"/>
+          <!-- tendon guard -->
+          <path d="M28 40 L13 8 Q11 3 17 4 L32 11 Q40 16 40 26 L40 40 Z" fill="#4a5059"/>
+          <!-- boot -->
+          <path d="M24 102 L22 66 Q20 46 28 34 L44 32 L62 30 L64 8 Q65 3 70 4 L84 7 Q89 8 88 13 L82 42 Q82 52 94 58 L120 70 Q133 76 133 92 L133 102 Z" fill="#23262b"/>
+          <!-- toe cap -->
+          <path d="M102 62 L120 70 Q133 76 133 92 L133 102 L110 102 Q104 84 102 62 Z" fill="#3a3f47"/>
+          <!-- holder -->
+          <path d="M24 102 L133 102 L126 116 L32 116 Z" fill="#f2f4f7"/>
+          <path d="M48 106 L60 106 L54 113 Z M96 106 L108 106 L102 113 Z" fill="#cfd8e3" stroke-width="2.5"/>
+          <!-- steel runner -->
+          <path d="M30 116 L128 116 Q137 116 134 122 Q132 126 126 126 L36 126 Q26 126 26 120 Q26 116 30 116 Z" fill="#cfd8e3"/>
         </g>
+        <!-- side accents -->
+        <path d="M26 86 Q66 74 124 84" stroke="#d63a3a" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <path d="M28 72 Q48 64 66 66" stroke="#aeb7c2" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <!-- laces -->
         <g stroke="#fff" stroke-width="3.5" stroke-linecap="round">
-          <path d="M60 32 L74 38 M60 42 L76 48 M62 52 L80 60 M66 62 L86 70"/>
+          <path d="M70 34 L84 36 M74 44 L88 48 M80 53 L94 59 M88 61 L100 67"/>
         </g>
-        <path d="M24 122 L120 122" stroke="#fff" stroke-opacity=".8" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M8 20 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z" fill="#ffd23f" stroke="var(--outline)" stroke-width="2.5" stroke-linejoin="round"/>
+        <!-- tongue shine and runner shine -->
+        <path d="M70 10 L68 26" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
+        <path d="M36 122 L122 122" stroke="#fff" stroke-opacity=".8" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M112 22 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z" fill="#ffd23f" stroke="var(--outline)" stroke-width="2.5" stroke-linejoin="round"/>
       </svg>
     </div>
     <h1>Magnin's <span class="magic">Magic</span> ODR Finder</h1>
@@ -266,6 +279,7 @@
   </dialog>
 
   <footer id="footer">
+    <strong class="disclaimer">Always check the City's site before heading out.</strong>
     Data: <a href="https://open.toronto.ca/dataset/registered-programs-and-drop-in-courses-offering/" target="_blank" rel="noopener">City of Toronto Open Data</a>
     (Open Government Licence – Toronto). Not affiliated with the City.
   </footer>
