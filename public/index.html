@@ -112,7 +112,8 @@
   .closure.bad .what { color: var(--bad); }
   .closure .meta { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
   .closure.mine { box-shadow: 0 0 0 2px var(--bad); }
-  .who { display: block; margin: 0 auto 8px; font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; text-decoration: underline dotted; cursor: pointer; }
+  .lastrow { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+  .who { margin: 0 0 -6px auto; padding: 0; font: inherit; font-size: 0.68rem; opacity: .75; color: var(--muted); background: none; border: 0; text-decoration: underline dotted; cursor: pointer; }
   .who:hover { color: var(--accent); }
   dialog.bio { border: 1px solid var(--line); border-radius: 16px; padding: 20px 20px 16px; max-width: 340px; width: calc(100% - 32px); color: var(--ink); background: var(--card); box-shadow: 0 16px 40px rgba(0,0,0,.25); }
   dialog.bio::backdrop { background: rgba(10, 20, 35, .45); }
@@ -201,9 +202,12 @@
     <label class="check full">
       <input type="checkbox" id="girls"> Girls &amp; women only sessions
     </label>
-    <label class="check full">
-      <input type="checkbox" id="indoor"> Include indoor arenas
-    </label>
+    <div class="full lastrow">
+      <label class="check">
+        <input type="checkbox" id="indoor"> Include indoor arenas
+      </label>
+      <button type="button" class="who" id="who">Who is the Magnin character?</button>
+    </div>
   </form>
 
   <div id="alertbox"></div>
@@ -216,10 +220,9 @@
     <div id="closures"></div>
   </section>
 
-  <button type="button" class="who" id="who">Who is the Magnin character?</button>
   <dialog class="bio" id="bio" aria-labelledby="bio-title">
     <h2 id="bio-title">🏒 Meet Magnin</h2>
-    <p>Magnin suits up for the Knights. A shifty, speedy skater with serious wheels, Magnin will walk a D-man and be gone before the snow settles.</p>
+    <p>Magnin suits up for the Knights. A shifty skater with serious wheels, Magnin will walk a D-man and be gone before the snow settles.</p>
     <p>Off the ice? A total beauty of an East End dad with two young kids. See Magnin at the rink, give a stick tap and say hi.</p>
     <form method="dialog"><button>Back to the ice</button></form>
   </dialog>
