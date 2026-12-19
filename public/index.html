@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>East End Shinny Finder</title>
+<meta name="description" content="Drop-in shinny times at east-end Toronto outdoor rinks, from City of Toronto open data.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏒</text></svg>">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #16181d; --muted: #5f6672; --line: #e3e6eb;
+    --accent: #1d5fd1; --accent-soft: #e8f0fd; --chip: #eef0f3; --now: #0f8a4b; --now-soft: #e3f5ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111316; --card: #1a1d22; --ink: #eceef1; --muted: #9aa1ac; --line: #2b2f36;
+      --accent: #7fb0ff; --accent-soft: #1c2b44; --chip: #262a31; --now: #4fd08b; --now-soft: #17301f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .intro { color: var(--muted); margin: 0 0 16px; font-size: 0.95rem; }
+  .intro a { color: var(--accent); }
+  .filters {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;
+  }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+  .filters .full { grid-column: 1 / -1; }
+  input[type=number], select {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; width: 100%; min-height: 44px;
+  }
+  .check { flex-direction: row !important; align-items: center; gap: 10px !important; font-size: 0.95rem !important; color: var(--ink) !important; font-weight: 500 !important; }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .day { font-weight: 700; margin: 22px 0 8px; font-size: 1rem; position: sticky; top: 0; background: var(--bg); padding: 6px 0; z-index: 1; }
+  .day small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+  .session {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 8px;
+  }
+  .session.now { border-color: var(--now); box-shadow: 0 0 0 1px var(--now) inset; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .time { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rink { color: var(--accent); font-weight: 600; text-decoration: none; text-align: right; }
+  .rink:hover { text-decoration: underline; }
+  .tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { background: var(--chip); color: var(--muted); border-radius: 999px; padding: 2px 9px; font-size: 0.8rem; }
+  .tag.live { background: var(--now-soft); color: var(--now); font-weight: 700; }
+  .status { text-align: center; color: var(--muted); padding: 28px 0; }
+  .status button { margin-top: 10px; font: inherit; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>East End Shinny Finder</h1>
+  <p class="intro">
+    Drop-in shinny at east-end outdoor rinks, pulled from City of Toronto open data.
+    Rinks close for weather and maintenance, so check the
+    <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's rink closures page</a>
+    before heading out.
+  </p>
+
+  <form class="filters" id="filters" onsubmit="return false">
+    <label>Player age
+      <input type="number" id="age" inputmode="numeric" min="0" max="99" placeholder="Any">
+    </label>
+    <label>Rink
+      <select id="rink"><option value="">All rinks</option></select>
+    </label>
+    <label class="full">Date
+      <select id="date"><option value="">All upcoming dates</option></select>
+    </label>
+    <label class="check full">
+      <input type="checkbox" id="girls"> Girls &amp; women only sessions
+    </label>
+  </form>
+
+  <div id="list"><p class="status">Loading schedule…</p></div>
+
+  <footer id="footer">
+    Data: <a href="https://open.toronto.ca/dataset/registered-programs-and-drop-in-courses-offering/" target="_blank" rel="noopener">City of Toronto Open Data</a>
+    (Open Government Licence – Toronto). Not affiliated with the City.
+  </footer>
+</main>
+
+<script>
+(() => {
+  // City of Toronto Location IDs -> display names
+  const RINKS = {
+    327: "Dieppe", 70: "Greenwood", 1220: "Hodgson", 155: "Jimmie Simpson",
+    107: "Kew Gardens", 145: "Monarch Park", 343: "Riverdale East", 306: "Withrow",
+  };
+  const RESOURCE_ID = "c99ec04f-4540-482c-9ee4-efb38774eab4";
+  const CKAN = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/datastore_search";
+  const TZ = "America/Toronto";
+  const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+
+  const $ = (id) => document.getElementById(id);
+  const el = { age: $("age"), rink: $("rink"), date: $("date"), girls: $("girls"), list: $("list") };
+  let sessions = [];
+
+  // ---------- time helpers (always Toronto time) ----------
+  function torontoNow() {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+      timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, minutes: +p.hour * 60 + +p.minute };
+  }
+  const fmtTime = (m) => {
+    const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0");
+    return `${((h + 11) % 12) + 1}:${mm} ${h < 12 ? "AM" : "PM"}`;
+  };
+  const fmtDate = (iso, opts = { weekday: "long", month: "long", day: "numeric" }) =>
+    new Date(iso + "T12:00:00Z").toLocaleDateString("en-CA", { ...opts, timeZone: "UTC" });
+  const addDays = (iso, n) => {
+    const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  // ---------- data ----------
+  async function fetchRecords() {
+    // 1) Our own cached endpoint (Cloudflare Pages Function)
+    try {
+      const r = await fetch("/api/schedule", { headers: { Accept: "application/json" } });
+      if (r.ok && (r.headers.get("content-type") || "").includes("json")) {
+        const j = await r.json();
+        if (Array.isArray(j.records)) return j.records;
+      }
+    } catch (_) {}
+    // 2) Fallback: straight to the City API (works if the browser allows it)
+    const params = new URLSearchParams({
+      resource_id: RESOURCE_ID,
+      filters: JSON.stringify({ "Location ID": Object.keys(RINKS).map(Number) }),
+      limit: "20000",
+    });
+    const r = await fetch(`${CKAN}?${params}`);
+    if (!r.ok) throw new Error(`City data service returned ${r.status}`);
+    const j = await r.json();
+    return j.result.records;
+  }
+
+  const num = (v) => {
+    if (v === null || v === undefined || v === "" || /none/i.test(String(v))) return null;
+    const n = parseFloat(v); return Number.isFinite(n) ? n : null;
+  };
+
+  function normalize(records) {
+    const out = [];
+    const seen = new Set();
+    for (const r of records) {
+      const title = (r["Course Title"] || "").trim();
+      if (!/shinny/i.test(title)) continue;
+      const rink = +r["Location ID"];
+      if (!RINKS[rink]) continue;
+      const start = (+r["Start Hour"]) * 60 + (+r["Start Minute"] || 0);
+      const end = (+r["End Hour"]) * 60 + (+r["End Min"] || 0);
+      const first = String(r["First Date"] || "").slice(0, 10);
+      const last = String(r["Last Date"] || first).slice(0, 10);
+      if (!first) continue;
+      // Most rows are single-day; expand any multi-day range on its weekday.
+      const dates = [];
+      if (first === last) dates.push(first);
+      else {
+        const dow = DAYS.indexOf(r["DayOftheWeek"]);
+        for (let d = first, i = 0; d <= last && i < 400; d = addDays(d, 1), i++) {
+          if (dow < 0 || new Date(d + "T12:00:00Z").getUTCDay() === dow) dates.push(d);
+        }
+      }
+      for (const date of dates) {
+        const key = `${rink}|${date}|${start}|${title}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ rink, title, date, start, end, ageMin: num(r["Age Min"]), ageMax: num(r["Age Max"]) });
+      }
+    }
+    out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start || RINKS[a.rink].localeCompare(RINKS[b.rink]));
+    return out;
+  }
+
+  // ---------- UI ----------
+  const STORE = "shinny-filters-v1";
+  function saveFilters() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ age: el.age.value, rink: el.rink.value, girls: el.girls.checked }));
+    } catch (_) {}
+  }
+  function loadFilters() {
+    try {
+      const f = JSON.parse(localStorage.getItem(STORE) || "{}");
+      if (f.age) el.age.value = f.age;
+      if (f.rink && RINKS[f.rink]) el.rink.value = f.rink;
+      el.girls.checked = !!f.girls;
+    } catch (_) {}
+  }
+
+  function buildSelects(upcoming, today) {
+    Object.entries(RINKS).sort((a, b) => a[1].localeCompare(b[1])).forEach(([id, name]) => {
+      el.rink.add(new Option(name, id));
+    });
+    [...new Set(upcoming.map((s) => s.date))].forEach((d) => {
+      const label = (d === today ? "Today, " : d === addDays(today, 1) ? "Tomorrow, " : "") + fmtDate(d);
+      el.date.add(new Option(label, d));
+    });
+  }
+
+  function ageLabel(s) {
+    if (s.ageMin === null && s.ageMax === null) return "All ages";
+    if (s.ageMax === null) return `Ages ${s.ageMin}+`;
+    return `Ages ${s.ageMin ?? 0}–${s.ageMax}`;
+  }
+
+  function render() {
+    const now = torontoNow();
+    const age = num(el.age.value);
+    const rink = el.rink.value, date = el.date.value, girls = el.girls.checked;
+
+    const shown = sessions.filter((s) => {
+      if (s.date < now.date) return false;
+      if (s.date === now.date && s.end <= now.minutes) return false;
+      if (rink && String(s.rink) !== rink) return false;
+      if (date && s.date !== date) return false;
+      if (girls && !/girls|women/i.test(s.title)) return false;
+      if (age !== null) {
+        if (s.ageMin !== null && age < s.ageMin) return false;
+        if (s.ageMax !== null && age > s.ageMax) return false;
+      }
+      return true;
+    });
+
+    if (!shown.length) {
+      el.list.innerHTML = `<p class="status">No shinny sessions match those filters.</p>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    let lastDate = null;
+    for (const s of shown) {
+      if (s.date !== lastDate) {
+        lastDate = s.date;
+        const h = document.createElement("div");
+        h.className = "day";
+        h.textContent = fmtDate(s.date);
+        if (s.date === now.date) h.insertAdjacentHTML("beforeend", "<small>Today</small>");
+        else if (s.date === addDays(now.date, 1)) h.insertAdjacentHTML("beforeend", "<small>Tomorrow</small>");
+        frag.appendChild(h);
+      }
+      const live = s.date === now.date && s.start <= now.minutes && now.minutes < s.end;
+      const card = document.createElement("div");
+      card.className = "session" + (live ? " now" : "");
+      const url = `https://www.toronto.ca/data/parks/prd/facilities/complex/${s.rink}/index.html`;
+      card.innerHTML = `
+        <div class="row">
+          <span class="time">${fmtTime(s.start)} – ${fmtTime(s.end)}</span>
+          <a class="rink" href="${url}" target="_blank" rel="noopener"></a>
+        </div>
+        <div class="tags">${live ? '<span class="tag live">On now</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
+      card.querySelector(".rink").textContent = RINKS[s.rink];
+      card.querySelector(".t").textContent = s.title;
+      frag.appendChild(card);
+    }
+    el.list.replaceChildren(frag);
+  }
+
+  async function init() {
+    try {
+      sessions = normalize(await fetchRecords());
+      const today = torontoNow().date;
+      buildSelects(sessions.filter((s) => s.date >= today), today);
+      loadFilters();
+      render();
+      ["input", "change"].forEach((ev) => document.getElementById("filters").addEventListener(ev, () => { saveFilters(); render(); }));
+      setInterval(render, 60 * 1000); // keep "On now" and past sessions current
+    } catch (err) {
+      console.error(err);
+      el.list.innerHTML = `<p class="status">Couldn't load the schedule right now.<br><button onclick="location.reload()">Try again</button></p>`;
+    }
+  }
+  init();
+})();
+</script>
+</body>
+</html>
