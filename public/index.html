@@ -223,7 +223,7 @@
   </header>
 
   <p class="intro">
-    Drop-in shinny at Toronto's outdoor rinks, pulled from City of Toronto open data.
+    Drop-in shinny at Toronto's outdoor rinks, pulled from the City of Toronto's live rink schedules.
     Rinks close for weather and maintenance, so check the
     <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's rink closures page</a>
     before heading out, or see the live closures list <a href="#closures-section">below</a>.
@@ -264,6 +264,7 @@
 
   <p class="disclaimer">⚠ Always check the City's site before heading out.</p>
   <div id="alertbox"></div>
+  <p class="count" id="source"></p>
   <p class="count" id="count"></p>
   <div id="list"><p class="status">Loading schedule…</p></div>
 
@@ -290,7 +291,7 @@
 (() => {
   const TZ = "America/Toronto";
   const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  const API_VERSION = 4;
+  const API_VERSION = 5;
   const MAX_SHOWN = 400; // keep the page quick when no filters are set
 
   const $ = (id) => document.getElementById(id);
@@ -298,6 +299,9 @@
     datebtn: $("datebtn"), datelabel: $("datelabel"), cal: $("cal"), alertbox: $("alertbox"), closures: $("closures"), closuresub: $("closuresub") };
   let sessions = [];
   let RINKS = {};
+  let OPEN_DATA = [];        // open data rows (fallback, a few days old)
+  const LIVE_ROWS = {};      // rink id -> live rows from toronto.ca
+  let HAS_SESSIONS = new Set();
   let CLOSURES = {};        // Location ID -> { closed, reason, ... } (closed wins over alert)
   let closureItems = [];
   let availableDates = new Set();
@@ -344,6 +348,7 @@
 
   function expand(raw) {
     const out = [];
+    const seen = new Set();
     for (const r of raw) {
       if (!RINKS[r.l]) continue;
       const dates = [];
@@ -356,7 +361,10 @@
         }
       }
       for (const date of dates) {
-        out.push({ rink: r.l, title: r.t, date, start: r.s, end: r.e, ageMin: r.a, ageMax: r.b });
+        const key = `${r.l}|${date}|${r.s}|${r.e}|${r.t}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ rink: r.l, title: r.t, date, start: r.s, end: r.e, ageMin: r.a, ageMax: r.b, cancelled: !!r.x, note: r.c || "" });
       }
     }
     out.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start || RINKS[a.rink].name.localeCompare(RINKS[b.rink].name));
@@ -389,7 +397,7 @@
     el.rink.length = 1;
     const area = el.area.value, indoor = el.indoor.checked;
     Object.entries(RINKS)
-      .filter(([, r]) => (!area || r.area === area) && (indoor || !r.indoor))
+      .filter(([id, r]) => HAS_SESSIONS.has(+id) && (!area || r.area === area) && (indoor || !r.indoor))
       .sort((a, b) => a[1].name.localeCompare(b[1].name))
       .forEach(([id, r]) => {
         const c = CLOSURES[id];
@@ -477,10 +485,11 @@
           <a class="rink" href="${url}" target="_blank" rel="noopener"></a>
         </div>
         <div class="row"><span></span><span class="where"></span></div>
-        <div class="tags">${done ? '<span class="tag">Finished</span>' : ""}${c ? `<span class="tag ${c.closed ? "bad" : "warn"} cl"></span>` : ""}${live && !(c && c.closed) ? '<span class="tag live">On now</span>' : ""}${r.indoor ? '<span class="tag indoor">Indoor</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
+        <div class="tags">${done ? '<span class="tag">Finished</span>' : ""}${c ? `<span class="tag ${c.closed ? "bad" : "warn"} cl"></span>` : ""}${live && !(c && c.closed) ? '<span class="tag live">On now</span>' : ""}${r.indoor ? '<span class="tag indoor">Indoor</span>' : ""}${s.cancelled ? '<span class="tag bad">Cancelled</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span>${s.note ? '<span class="tag n"></span>' : ""}</div>`;
       card.querySelector(".rink").textContent = r.name;
       card.querySelector(".where").textContent = [r.where, r.area].filter(Boolean).join(" · ");
       card.querySelector(".t").textContent = s.title;
+      if (s.note) card.querySelector(".n").textContent = s.note;
       if (c) card.querySelector(".cl").textContent = (c.closed ? "⛔ Rink closed" : "⚠ Alert") + (c.reason ? `: ${c.reason}` : "");
       frag.appendChild(card);
     }
@@ -606,6 +615,48 @@
     renderClosures();
   }
 
+  // ---------- live schedule from toronto.ca ----------
+  // The page shows the City's open data right away, then swaps in each rink's live
+  // schedule (the same one toronto.ca's rink pages show) as it arrives.
+  function rebuild() {
+    const rows = OPEN_DATA.filter((r) => !LIVE_ROWS[r.l]);
+    for (const id in LIVE_ROWS) rows.push(...LIVE_ROWS[id]);
+    sessions = expand(rows);
+    HAS_SESSIONS = new Set(sessions.map((s) => s.rink));
+  }
+  async function loadLive() {
+    const ids = Object.keys(RINKS);
+    const batches = [];
+    for (let i = 0; i < ids.length; i += 9) batches.push(ids.slice(i, i + 9));
+    let done = 0, failed = 0, pending = null;
+    const refresh = () => {
+      if (pending) return;
+      pending = setTimeout(() => { pending = null; rebuild(); fillRinks(); render(); }, 250);
+    };
+    const src = $("source");
+    src.textContent = "Checking toronto.ca for the latest schedule…";
+    const run = async (batch) => {
+      try {
+        const r = await fetch(`/api/live?ids=${batch.join(",")}`, { headers: { Accept: "application/json" } });
+        if (!r.ok) throw new Error(`Live schedule returned ${r.status}`);
+        const j = await r.json();
+        for (const id of j.ok || []) LIVE_ROWS[id] = (j.sessions || []).filter((x) => x.l === id);
+        failed += (j.failed || []).length;
+      } catch (err) {
+        console.error(err);
+        failed += batch.length;
+      }
+      done++;
+      refresh();
+    };
+    const queue = batches.slice();
+    await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await run(queue.shift()); }));
+    const t = new Date().toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+    src.textContent = failed
+      ? `Schedule from toronto.ca, checked ${t}. ${failed} rink${failed === 1 ? "" : "s"} couldn't be reached, so those use the City's open data.`
+      : `Schedule live from toronto.ca, checked ${t}.`;
+  }
+
   async function init() {
     loadClosures();
     setInterval(loadClosures, 5 * 60 * 1000);
@@ -626,7 +677,8 @@
     try {
       const data = await fetchData();
       RINKS = data.rinks;
-      sessions = expand(data.sessions);
+      OPEN_DATA = data.sessions;
+      rebuild();
       renderClosures();
       const today = torontoNow().date;
       buildSelects(sessions.filter((s) => s.date >= today), today);
@@ -638,6 +690,7 @@
         saveFilters(); render(); renderClosures();
       });
       setInterval(render, 60 * 1000); // keep "On now" and past sessions current
+      loadLive();
     } catch (err) {
       console.error(err);
       el.list.innerHTML = `<p class="status">Couldn't load the schedule right now.<br><button onclick="location.reload()">Try again</button></p>`;

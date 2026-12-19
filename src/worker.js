@@ -48,6 +48,9 @@ export default {
     if (url.pathname === "/api/schedule" && request.method === "GET") {
       return schedule(request, ctx);
     }
+    if (url.pathname === "/api/live" && request.method === "GET") {
+      return live(url);
+    }
     if (url.pathname === "/api/closures" && request.method === "GET") {
       return closures();
     }
@@ -88,18 +91,24 @@ const ageNum = (v) => {
 
 async function schedule(request, ctx) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/schedule?v=4", request.url).toString());
+  const cacheKey = new Request(new URL("/api/schedule?v=5", request.url).toString());
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
   let payload;
   try {
-    const [shinny, hockey, indoor] = await Promise.all([
+    const [shinny, hockey, indoor, outdoor] = await Promise.all([
       searchSessions("shinny"),
       searchSessions("hockey"),
       ckan({
         resource_id: FACILITIES,
         filters: JSON.stringify({ "Facility Type (Display Name)": "Indoor Rink" }),
+        fields: "Location ID",
+        limit: "5000",
+      }),
+      ckan({
+        resource_id: FACILITIES,
+        filters: JSON.stringify({ "Facility Type (Display Name)": "Outdoor Rink" }),
         fields: "Location ID",
         limit: "5000",
       }),
@@ -128,7 +137,9 @@ async function schedule(request, ctx) {
       sessions.push(s);
     }
 
-    const ids = [...new Set(sessions.map((s) => s.l))];
+    // Every rink the City lists, plus any location with shinny in the open data. The page
+    // asks /api/live for each one's current schedule from toronto.ca.
+    const ids = [...new Set([...sessions.map((s) => s.l), ...indoor.map((r) => +r["Location ID"]), ...outdoor.map((r) => +r["Location ID"])])];
     const indoorIds = new Set(indoor.map((r) => +r["Location ID"]));
     const locs = ids.length
       ? await ckan({
@@ -159,6 +170,89 @@ async function schedule(request, ctx) {
   const res = json(payload, 200, { "Cache-Control": `public, max-age=300, s-maxage=${CACHE_SECONDS}` });
   ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
+}
+
+// ---------- live schedule ----------
+// The same feed the City's rink pages (and the original Apps Script tool) read. It is
+// fresher than the open data table. Each rink has info.json listing 4 weeks of
+// weekN.json files. Workers on the free plan may make 50 outside requests per visit,
+// so the page asks for at most LIVE_BATCH rinks at a time (1 + 4 files each).
+const LIVE = "https://www.toronto.ca/data/parks/live/locations";
+const LIVE_BATCH = 9;
+const DAY_INDEX = { monday: 0, tuesday: 1, wednesday: 2, thursday: 3, friday: 4, saturday: 5, sunday: 6 };
+
+async function liveJson(path) {
+  const r = await fetch(`${LIVE}/${path}`, {
+    headers: { Accept: "application/json" },
+    cf: { cacheTtl: 600, cacheEverything: true },
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`toronto.ca returned ${r.status}`);
+  return r.json();
+}
+
+function parseAge(text) {
+  const t = String(text || "").toLowerCase();
+  let m = t.match(/(\d+)\s*-\s*(\d+)/);
+  if (m) return [+m[1], +m[2] >= 90 ? null : +m[2]];
+  m = t.match(/(\d+)\s*years?\s*and\s*(over|up)/);
+  if (m) return [+m[1], null];
+  m = t.match(/(\d+)/);
+  return m ? [+m[1], null] : [null, null];
+}
+
+function parseTimes(text) {
+  const m = String(text || "").match(/(\d{1,2}):(\d{2})\s*([AP]M)\s*-\s*(\d{1,2}):(\d{2})\s*([AP]M)/i);
+  if (!m) return null;
+  const mins = (h, mm, ap) => ((+h % 12) + (/p/i.test(ap) ? 12 : 0)) * 60 + +mm;
+  return [mins(m[1], m[2], m[3]), mins(m[4], m[5], m[6])];
+}
+
+const addDaysIso = (iso, n) => {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+async function liveRink(id) {
+  const info = await liveJson(`${id}/skate/info.json`);
+  if (!info) return []; // no skating schedule at this location
+  const weeks = (info.weeks || []).filter((w) => w.json && /^\d{4}-\d{2}-\d{2}$/.test(w.title || "")).slice(0, 4);
+  const files = await Promise.all(weeks.map((w) => liveJson(`${id}/skate/${w.json}`)));
+  const out = [];
+  weeks.forEach((w, i) => {
+    for (const prog of files[i]?.programs || []) {
+      for (const course of prog.days || []) {
+        const title = String(course.title || "").trim();
+        if (!IS_ICE_HOCKEY.test(title)) continue;
+        const [a, b] = parseAge(course.age);
+        for (const t of course.times || []) {
+          const se = parseTimes(t.title);
+          const off = DAY_INDEX[String(t.day || "").toLowerCase()];
+          if (!se || off === undefined) continue;
+          const date = addDaysIso(w.title, off);
+          out.push({
+            l: id, t: title, a, b, s: se[0], e: se[1], f: date, z: date, w: "",
+            x: String(t.status || "active").toLowerCase() !== "active" ? 1 : 0,
+            c: String(t.comment || course.comment || "").trim(),
+          });
+        }
+      }
+    }
+  });
+  return out;
+}
+
+async function live(url) {
+  const ids = [...new Set((url.searchParams.get("ids") || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!ids.length || ids.length > LIVE_BATCH) return json({ error: `Ask for 1 to ${LIVE_BATCH} rinks.` }, 400);
+  const results = await Promise.allSettled(ids.map(liveRink));
+  const ok = [], failed = [], sessions = [];
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") { ok.push(ids[i]); sessions.push(...r.value); }
+    else failed.push(ids[i]);
+  });
+  return json({ fetched: new Date().toISOString(), ok, failed, sessions }, 200, { "Cache-Control": "public, max-age=300" });
 }
 
 // Live rink closures and alerts, from the feed behind the City's
