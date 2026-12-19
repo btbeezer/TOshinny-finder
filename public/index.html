@@ -124,7 +124,7 @@
   dialog.bio button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--accent); color: #fff; cursor: pointer; float: right; }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
-  footer .disclaimer { display: block; color: var(--ink); font-size: 0.85rem; margin-bottom: 6px; }
+  .disclaimer { font-weight: 700; font-size: 0.9rem; margin: -6px 0 12px; text-align: center; }
   @media (max-width: 420px) { .art { gap: 2px; } .art svg { height: 64px; } .art .puck { height: 42px; } .art .magnin { height: 84px; } h1 { font-size: 1.45rem; } }
 </style>
 </head>
@@ -262,6 +262,7 @@
     </div>
   </form>
 
+  <p class="disclaimer">⚠ Always check the City's site before heading out.</p>
   <div id="alertbox"></div>
   <p class="count" id="count"></p>
   <div id="list"><p class="status">Loading schedule…</p></div>
@@ -280,7 +281,6 @@
   </dialog>
 
   <footer id="footer">
-    <strong class="disclaimer">Always check the City's site before heading out.</strong>
     Data: <a href="https://open.toronto.ca/dataset/registered-programs-and-drop-in-courses-offering/" target="_blank" rel="noopener">City of Toronto Open Data</a>
     (Open Government Licence – Toronto). Not affiliated with the City.
   </footer>
@@ -557,10 +557,31 @@
     return parts.filter(Boolean).join(". ").replace(/\.\s*\./g, ".").trim();
   }
   function renderClosures() {
-    const sel = el.rink.value;
+    const sel = el.rink.value, area = el.area.value, indoor = el.indoor.checked;
+    const all = closureItems;
+    const closureItemsShown = all.filter((it) => {
+      const r = RINKS[it.loc];
+      const itArea = r ? r.area : it.area;
+      const itIndoor = r ? r.indoor : it.indoor;
+      if (sel) return String(it.loc) === sel;
+      if (area && itArea !== area) return false;
+      if (!indoor && itIndoor) return false;
+      return true;
+    });
+    const scope = (sel ? `for ${RINKS[sel]?.name || "this rink"}` : area ? `in ${area}` : "") + (!sel && !indoor ? `${area ? " " : ""}at outdoor rinks` : "");
+    if (all.length && !closureItemsShown.length) {
+      el.closures.innerHTML = `<p class="sub">No closures or alerts ${scope || "for these rinks"} right now. 🎉 (${all.length} elsewhere, not shown.)</p>`;
+      return;
+    }
     if (!closureItems.length) { el.closures.innerHTML = el.closuresub.textContent.startsWith("Couldn't") ? "" : `<p class="sub">No closures or alerts posted right now. 🎉</p>`; return; }
     const frag = document.createDocumentFragment();
-    for (const it of closureItems) {
+    if (scope) {
+      const note = document.createElement("p");
+      note.className = "sub";
+      note.textContent = `Showing closures ${scope}` + (all.length > closureItemsShown.length ? ` (${all.length - closureItemsShown.length} more elsewhere, not shown).` : ".");
+      frag.appendChild(note);
+    }
+    for (const it of closureItemsShown) {
       const d = document.createElement("div");
       d.className = "closure" + (it.closed ? " bad" : "") + (sel && String(it.loc) === sel ? " mine" : "");
       d.innerHTML = `<div class="what"></div><div class="why"></div><div class="meta"></div>`;

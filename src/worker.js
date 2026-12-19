@@ -36,6 +36,10 @@ const EAST_IDS = new Set([
   306,  // Withrow Park
 ]);
 const EAST_POSTAL = /^M4[BCEJKLM]/i;
+function areaFor(id, district, postal) {
+  if (district !== TEY) return district;
+  return EAST_IDS.has(id) || EAST_POSTAL.test(postal || "") ? EAST_AREA : WEST_AREA;
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -143,10 +147,7 @@ async function schedule(request, ctx) {
       rinks[id].name = clean(r["Location Name"]) || rinks[id].name;
       rinks[id].area = clean(r["District"]);
       rinks[id].where = clean(r["Intersection"]);
-      if (rinks[id].area === TEY) {
-        const east = EAST_IDS.has(id) || EAST_POSTAL.test(clean(r["Postal Code"]));
-        rinks[id].area = east ? EAST_AREA : WEST_AREA;
-      }
+      rinks[id].area = areaFor(id, rinks[id].area, clean(r["Postal Code"]));
     }
 
     payload = { fetched: new Date().toISOString(), rinks, sessions };
@@ -179,7 +180,24 @@ async function closures() {
       comments: clean(a.Comments),
       posted: clean(a.PostedDate),
       closed: +a.Status === 0,
+      indoor: /indoor|arena/i.test(a.AssetName || ""),
+      area: "",
     }));
+    // Look up each location's area so the page can filter closures like it filters rinks.
+    const ids = [...new Set(items.map((i) => i.loc))];
+    if (ids.length) {
+      try {
+        const locs = await ckan({
+          resource_id: LOCATIONS,
+          filters: JSON.stringify({ "Location ID": ids }),
+          fields: "Location ID,District,Postal Code",
+          limit: "1000",
+        });
+        const area = {};
+        for (const l of locs) area[+l["Location ID"]] = areaFor(+l["Location ID"], clean(l["District"]), clean(l["Postal Code"]));
+        for (const i of items) i.area = area[i.loc] || "";
+      } catch (_) { /* areas are a nice-to-have; closures still show */ }
+    }
     items.sort((a, b) => (b.closed - a.closed) || b.posted.localeCompare(a.posted));
     return json({ fetched: new Date().toISOString(), items }, 200, { "Cache-Control": "public, max-age=120" });
   } catch (err) {
