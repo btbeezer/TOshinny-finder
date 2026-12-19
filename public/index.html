@@ -112,6 +112,13 @@
   .closure.bad .what { color: var(--bad); }
   .closure .meta { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
   .closure.mine { box-shadow: 0 0 0 2px var(--bad); }
+  .who { display: block; margin: 0 auto 8px; font: inherit; font-size: 0.8rem; color: var(--muted); background: none; border: 0; text-decoration: underline dotted; cursor: pointer; }
+  .who:hover { color: var(--accent); }
+  dialog.bio { border: 1px solid var(--line); border-radius: 16px; padding: 20px 20px 16px; max-width: 340px; width: calc(100% - 32px); color: var(--ink); background: var(--card); box-shadow: 0 16px 40px rgba(0,0,0,.25); }
+  dialog.bio::backdrop { background: rgba(10, 20, 35, .45); }
+  dialog.bio h2 { margin: 0 0 8px; font-size: 1.15rem; }
+  dialog.bio p { margin: 0 0 10px; font-size: 0.95rem; }
+  dialog.bio button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--accent); color: #fff; cursor: pointer; float: right; }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
   @media (max-width: 420px) { .art svg { height: 76px; } .art .puck { height: 50px; } h1 { font-size: 1.45rem; } }
@@ -208,6 +215,14 @@
     <p class="sub" id="closuresub">Checking the City for closures…</p>
     <div id="closures"></div>
   </section>
+
+  <button type="button" class="who" id="who">Who is the Magnin character?</button>
+  <dialog class="bio" id="bio" aria-labelledby="bio-title">
+    <h2 id="bio-title">🏒 Meet Magnin</h2>
+    <p>Magnin suits up for the Knights. A shifty, speedy skater with serious wheels, Magnin will walk a D-man and be gone before the snow settles.</p>
+    <p>Off the ice? A total beauty of an East End dad with two young kids. See Magnin at the rink, give a stick tap and say hi.</p>
+    <form method="dialog"><button>Back to the ice</button></form>
+  </dialog>
 
   <footer id="footer">
     Data: <a href="https://open.toronto.ca/dataset/registered-programs-and-drop-in-courses-offering/" target="_blank" rel="noopener">City of Toronto Open Data</a>
@@ -545,6 +560,10 @@
     }
   }
   init();
+
+  const bio = $("bio");
+  $("who").addEventListener("click", () => bio.showModal());
+  bio.addEventListener("click", (e) => { if (e.target === bio) bio.close(); }); // click outside closes
 })();
 </script>
 </body>
