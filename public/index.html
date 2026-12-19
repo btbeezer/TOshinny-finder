@@ -80,6 +80,9 @@
     box-shadow: 0 10px 30px rgba(0,0,0,.18); color: var(--ink); font-weight: 400;
   }
   .cal[hidden] { display: none; }
+  .agepanel { left: 0; right: auto; width: 250px; display: flex; flex-direction: column; gap: 8px; }
+  .agepanel[hidden] { display: none; }
+  .agehint { margin: 0; font-size: 0.8rem; color: var(--muted); }
   .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 700; font-size: 0.95rem; }
   .cal-head button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; width: 34px; height: 34px; cursor: pointer; }
   .cal-head button:disabled { opacity: .35; cursor: default; }
@@ -230,16 +233,18 @@
   </p>
 
   <form class="filters" id="filters" onsubmit="return false">
-    <label>Player age
-      <select id="age">
-        <option value="">Any age</option>
-        <option value="0-5">Early years (0–5)</option>
-        <option value="6-12">Child (6–12)</option>
-        <option value="13-18">Youth (13–18)</option>
-        <option value="19-59">Adult (19+)</option>
-        <option value="60-120">Older adult (60+)</option>
-      </select>
-    </label>
+    <div class="field" id="agefield">Player age
+      <button type="button" class="datebtn" id="agebtn" aria-haspopup="true" aria-expanded="false"><span id="agelabel">Any age</span><span aria-hidden="true">▾</span></button>
+      <div class="cal agepanel" id="agepanel" hidden>
+        <p class="agehint">Pick one or more</p>
+        <label class="check"><input type="checkbox" value="0-5"> Early years (0–5)</label>
+        <label class="check"><input type="checkbox" value="6-12"> Child (6–12)</label>
+        <label class="check"><input type="checkbox" value="13-18"> Youth (13–18)</label>
+        <label class="check"><input type="checkbox" value="19-59"> Adult (19+)</label>
+        <label class="check"><input type="checkbox" value="60-120"> Older adult (60+)</label>
+        <div class="cal-foot"><button type="button" id="ageclear">Any age</button><button type="button" id="agedone">Done</button></div>
+      </div>
+    </div>
     <label>Area
       <select id="area"><option value="">All of Toronto</option></select>
     </label>
@@ -295,7 +300,7 @@
   const MAX_SHOWN = 400; // keep the page quick when no filters are set
 
   const $ = (id) => document.getElementById(id);
-  const el = { age: $("age"), area: $("area"), rink: $("rink"), date: $("date"), girls: $("girls"), indoor: $("indoor"), list: $("list"), count: $("count"),
+  const el = { area: $("area"), rink: $("rink"), date: $("date"), girls: $("girls"), indoor: $("indoor"), list: $("list"), count: $("count"),
     datebtn: $("datebtn"), datelabel: $("datelabel"), cal: $("cal"), alertbox: $("alertbox"), closures: $("closures"), closuresub: $("closuresub") };
   let sessions = [];
   let RINKS = {};
@@ -372,18 +377,20 @@
   }
 
   // ---------- UI ----------
-  const STORE = "odr-filters-v2";
+  const STORE = "odr-filters-v3";
   function saveFilters() {
     try {
       localStorage.setItem(STORE, JSON.stringify({
-        age: el.age.value, area: el.area.value, rink: el.rink.value, girls: el.girls.checked, indoor: el.indoor.checked,
+        ages: selectedAges(), area: el.area.value, rink: el.rink.value, girls: el.girls.checked, indoor: el.indoor.checked,
       }));
     } catch (_) {}
   }
   function loadFilters() {
     try {
       const f = JSON.parse(localStorage.getItem(STORE) || "{}");
-      if (f.age && [...el.age.options].some((o) => o.value === f.age)) el.age.value = f.age;
+      const ages = Array.isArray(f.ages) ? f.ages : [];
+      ageBoxes().forEach((b) => { b.checked = ages.includes(b.value); });
+      updateAgeLabel();
       el.indoor.checked = !!f.indoor;
       el.girls.checked = !!f.girls;
       if (f.area && [...el.area.options].some((o) => o.value === f.area)) el.area.value = f.area;
@@ -420,7 +427,7 @@
 
   function render() {
     const now = torontoNow();
-    const [gMin, gMax] = el.age.value ? el.age.value.split("-").map(Number) : [null, null];
+    const groups = selectedAges().map((v) => v.split("-").map(Number));
     const area = el.area.value, rink = el.rink.value, date = el.date.value;
     const girls = el.girls.checked, indoor = el.indoor.checked;
 
@@ -432,10 +439,11 @@
       if (area && r.area !== area) return false;
       if (rink && String(s.rink) !== rink) return false;
       if (girls && !/girls|women/i.test(s.title)) return false;
-      if (gMin !== null) {
-        // Show the session if its age range overlaps the chosen age group.
-        if (s.ageMin !== null && s.ageMin > gMax) return false;
-        if (s.ageMax !== null && s.ageMax < gMin) return false;
+      if (groups.length) {
+        // Show the session if its age range overlaps any chosen age group.
+        const fits = groups.some(([gMin, gMax]) =>
+          !(s.ageMin !== null && s.ageMin > gMax) && !(s.ageMax !== null && s.ageMax < gMin));
+        if (!fits) return false;
       }
       return true;
     });
@@ -494,6 +502,18 @@
       frag.appendChild(card);
     }
     el.list.replaceChildren(frag);
+  }
+
+  // ---------- age picker (more than one group allowed) ----------
+  const ageBoxes = () => [...document.querySelectorAll("#agepanel input[type=checkbox]")];
+  const selectedAges = () => ageBoxes().filter((b) => b.checked).map((b) => b.value);
+  function updateAgeLabel() {
+    const names = ageBoxes().filter((b) => b.checked).map((b) => b.parentElement.textContent.trim().replace(/\s*\(.*\)$/, ""));
+    $("agelabel").textContent = !names.length ? "Any age" : names.length <= 2 ? names.join(" + ") : `${names.length} age groups`;
+  }
+  function openAges(open) {
+    $("agepanel").hidden = !open;
+    $("agebtn").setAttribute("aria-expanded", String(open));
   }
 
   // ---------- date picker ----------
@@ -673,6 +693,11 @@
       else if (b.dataset.all) pickDate("");
     });
     document.addEventListener("click", (e) => { if (!el.cal.hidden && !$("datefield").contains(e.target)) openCal(false); });
+    $("agebtn").addEventListener("click", () => openAges($("agepanel").hidden));
+    $("agedone").addEventListener("click", () => openAges(false));
+    $("ageclear").addEventListener("click", () => { ageBoxes().forEach((b) => { b.checked = false; }); updateAgeLabel(); saveFilters(); render(); });
+    document.addEventListener("click", (e) => { if (!$("agepanel").hidden && !$("agefield").contains(e.target)) openAges(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("agepanel").hidden) { openAges(false); $("agebtn").focus(); } });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.cal.hidden) { openCal(false); el.datebtn.focus(); } });
     try {
       const data = await fetchData();
@@ -687,6 +712,7 @@
       const form = $("filters");
       form.addEventListener("change", (e) => {
         if (e.target === el.area || e.target === el.indoor) fillRinks();
+        if (e.target.closest && e.target.closest("#agepanel")) updateAgeLabel();
         saveFilters(); render(); renderClosures();
       });
       setInterval(render, 60 * 1000); // keep "On now" and past sessions current
