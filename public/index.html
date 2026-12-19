@@ -28,6 +28,7 @@
   .art { display: flex; justify-content: center; align-items: flex-end; gap: 4px; }
   .art svg { height: 96px; width: auto; flex: 0 1 auto; }
   .art .puck { height: 64px; margin-bottom: 4px; }
+  .art .magnin { height: 112px; }
   h1 { font-size: 1.7rem; margin: 8px 0 0; letter-spacing: -0.01em; line-height: 1.15; }
   h1 .magic { color: var(--accent); }
 
@@ -122,7 +123,7 @@
   dialog.bio button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--accent); color: #fff; cursor: pointer; float: right; }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
-  @media (max-width: 420px) { .art svg { height: 76px; } .art .puck { height: 50px; } h1 { font-size: 1.45rem; } }
+  @media (max-width: 420px) { .art { gap: 2px; } .art svg { height: 64px; } .art .puck { height: 42px; } .art .magnin { height: 84px; } h1 { font-size: 1.45rem; } }
 </style>
 </head>
 <body>
@@ -138,6 +139,43 @@
           <path d="M14 117 L10 129 M22 117 L18 129 M30 114 L26 129" fill="none" stroke-width="3"/>
         </g>
         <path d="M85 14 L52 84" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <!-- Cartoon Magnin -->
+      <svg class="magnin" viewBox="0 0 120 140" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="var(--outline)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+          <!-- jacket and shirt -->
+          <path d="M10 138 Q12 108 38 100 L60 110 L82 100 Q108 108 110 138 Z" fill="#d63a3a"/>
+          <path d="M44 102 L60 126 L76 102 L60 110 Z" fill="#8fa3bf"/>
+          <path d="M38 100 L52 120 L60 110 Z M82 100 L68 120 L60 110 Z" fill="#b82e2e"/>
+          <!-- neck -->
+          <path d="M48 88 L48 102 L60 110 L72 102 L72 88 Z" fill="#e9b48e"/>
+          <!-- ears -->
+          <ellipse cx="25" cy="62" rx="7" ry="10" fill="#f1c39d"/>
+          <ellipse cx="95" cy="62" rx="7" ry="10" fill="#f1c39d"/>
+          <!-- head -->
+          <path d="M26 52 Q26 18 60 16 Q94 18 94 52 L94 66 Q94 98 60 100 Q26 98 26 66 Z" fill="#f1c39d"/>
+        </g>
+        <!-- stubble beard -->
+        <path d="M28 66 Q30 96 60 98 Q90 96 92 66 Q88 78 76 80 Q60 74 44 80 Q32 78 28 66 Z" fill="#5a4334" fill-opacity=".38"/>
+        <g stroke="var(--outline)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+          <!-- hair -->
+          <path d="M24 52 Q20 14 60 12 Q100 12 96 52 Q92 36 84 32 Q78 38 66 34 Q56 40 46 34 Q36 40 30 36 Q26 42 24 52 Z" fill="#3b2a20"/>
+          <!-- sunglasses -->
+          <path d="M22 50 L98 48" fill="none"/>
+          <path d="M30 48 L56 48 Q58 48 57 52 L55 62 Q54 66 49 66 L36 66 Q31 66 30 61 Z" fill="#2b1d17"/>
+          <path d="M64 48 L90 47 L90 61 Q89 66 84 66 L71 66 Q66 66 65 62 L63 52 Q62 48 64 48 Z" fill="#2b1d17"/>
+          <!-- smile -->
+          <path d="M42 78 Q60 94 78 78 Q60 82 42 78 Z" fill="#fff"/>
+        </g>
+        <!-- tortoiseshell frame flecks and lens shine -->
+        <g fill="#a8592a"><rect x="31" y="46" width="25" height="4" rx="2"/><rect x="64" y="45" width="26" height="4" rx="2"/></g>
+        <path d="M36 54 L42 54 M70 54 L76 54" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+        <!-- eyebrows peeking over the frames -->
+        <path d="M34 39 Q42 35 52 38 M68 38 Q78 35 86 39" stroke="#3b2a20" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <!-- cheeks -->
+        <circle cx="34" cy="74" r="4" fill="#e88a7a" fill-opacity=".45"/><circle cx="86" cy="74" r="4" fill="#e88a7a" fill-opacity=".45"/>
+        <!-- sparkle -->
+        <path d="M106 18 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z" fill="#ffd23f" stroke="var(--outline)" stroke-width="2.5" stroke-linejoin="round"/>
       </svg>
       <!-- Cartoon puck -->
       <svg class="puck" viewBox="0 0 110 80" xmlns="http://www.w3.org/2000/svg">
