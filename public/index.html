@@ -438,7 +438,11 @@
 
     if (!shown.length) {
       el.count.textContent = "";
-      el.list.innerHTML = `<p class="status">No shinny sessions match those filters.</p>`;
+      const next = date ? [...availableDates].sort().find((d) => d > date) : null;
+      const when = !date ? "" : date === now.date ? " left today" : ` on ${fmtDate(date, { weekday: "long", month: "long", day: "numeric" })}`;
+      el.list.innerHTML = `<p class="status">No shinny sessions${when} for these filters.` +
+        (next ? `<br><button type="button" id="nextday">See the next one: ${fmtDate(next, { weekday: "short", month: "short", day: "numeric" })}</button>` : "") + `</p>`;
+      if (next) $("nextday").addEventListener("click", () => pickDate(next));
       return;
     }
     const rinkCount = new Set(shown.map((s) => s.rink)).size;
@@ -501,11 +505,11 @@
     for (let i = 0; i < startDow; i++) html += "<span></span>";
     for (let day = 1; day <= daysIn; day++) {
       const iso = `${calMonth}-${String(day).padStart(2, "0")}`;
-      const ok = iso >= today && availableDates.has(iso);
+      const ok = iso === today || (iso > today && availableDates.has(iso)); // today is always clickable
       const cls = [iso === today ? "today" : "", iso === el.date.value ? "sel" : ""].join(" ").trim();
       html += `<button type="button" data-day="${iso}" class="${cls}" ${ok ? "" : "disabled"} aria-label="${fmtDate(iso)}${ok ? "" : ", no sessions"}">${day}</button>`;
     }
-    html += `</div><div class="cal-foot"><span>Shaded days have shinny</span><button type="button" data-all="1">Show all dates</button></div>`;
+    html += `</div><div class="cal-foot"><span>Shaded days have shinny for your filters</span><button type="button" data-all="1">Show all dates</button></div>`;
     el.cal.innerHTML = html;
   }
   function openCal(open) {
