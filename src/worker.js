@@ -34,6 +34,7 @@ const EAST_IDS = new Set([
   145,  // Monarch Park
   343,  // Riverdale Park East
   306,  // Withrow Park
+  330,  // East York Memorial Arena (indoor)
 ]);
 const EAST_POSTAL = /^M4[BCEJKLM]/i;
 function areaFor(id, district, postal) {
