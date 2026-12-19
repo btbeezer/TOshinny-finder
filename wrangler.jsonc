@@ -1,6 +1,6 @@
 {
   // Must match the Worker's name in your Cloudflare dashboard.
-  "name": "east-end-shinny",
+  "name": "shinny-site",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
