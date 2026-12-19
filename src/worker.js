@@ -20,6 +20,23 @@ const IS_ICE_HOCKEY = /shinny|pick[\s-]?up hockey/i;
 
 const CACHE_SECONDS = 6 * 60 * 60;
 
+// The City lumps "Toronto and East York" together. We split it at the Don Valley
+// Parkway. Rinks are sorted by Location ID (checked by hand), with postal codes as
+// a fallback for rinks added later.
+const TEY = "Toronto and East York";
+const EAST_AREA = "East End & East York (east of the DVP)";
+const WEST_AREA = "Toronto (west of the DVP)";
+const EAST_IDS = new Set([
+  327,  // Dieppe Park
+  70,   // Greenwood Park
+  155,  // Jimmie Simpson Park
+  107,  // Kew Gardens
+  145,  // Monarch Park
+  343,  // Riverdale Park East
+  306,  // Withrow Park
+]);
+const EAST_POSTAL = /^M4[BCEJKLM]/i;
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -66,7 +83,7 @@ const ageNum = (v) => {
 
 async function schedule(request, ctx) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/schedule?v=3", request.url).toString());
+  const cacheKey = new Request(new URL("/api/schedule?v=4", request.url).toString());
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
@@ -112,7 +129,7 @@ async function schedule(request, ctx) {
       ? await ckan({
           resource_id: LOCATIONS,
           filters: JSON.stringify({ "Location ID": ids }),
-          fields: "Location ID,Location Name,District,Intersection",
+          fields: "Location ID,Location Name,District,Intersection,Postal Code",
           limit: "5000",
         })
       : [];
@@ -126,6 +143,10 @@ async function schedule(request, ctx) {
       rinks[id].name = clean(r["Location Name"]) || rinks[id].name;
       rinks[id].area = clean(r["District"]);
       rinks[id].where = clean(r["Intersection"]);
+      if (rinks[id].area === TEY) {
+        const east = EAST_IDS.has(id) || EAST_POSTAL.test(clean(r["Postal Code"]));
+        rinks[id].area = east ? EAST_AREA : WEST_AREA;
+      }
     }
 
     payload = { fetched: new Date().toISOString(), rinks, sessions };
