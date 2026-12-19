@@ -651,7 +651,7 @@
     };
     const queue = batches.slice();
     await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await run(queue.shift()); }));
-    const t = new Date().toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+    const t = new Date().toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).replace(/\.$/, "");
     src.textContent = failed
       ? `Schedule from toronto.ca, checked ${t}. ${failed} rink${failed === 1 ? "" : "s"} couldn't be reached, so those use the City's open data.`
       : `Schedule live from toronto.ca, checked ${t}.`;

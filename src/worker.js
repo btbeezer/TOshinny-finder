@@ -217,7 +217,10 @@ const addDaysIso = (iso, n) => {
 async function liveRink(id) {
   const info = await liveJson(`${id}/skate/info.json`);
   if (!info) return []; // no skating schedule at this location
-  const weeks = (info.weeks || []).filter((w) => w.json && /^\d{4}-\d{2}-\d{2}$/.test(w.title || "")).slice(0, 4);
+  // Weeks marked hasPrograms "false" have no file (or an empty one), so skip them.
+  const weeks = (info.weeks || [])
+    .filter((w) => w.json && /^\d{4}-\d{2}-\d{2}$/.test(w.title || "") && String(w.hasPrograms) !== "false")
+    .slice(0, 4);
   const files = await Promise.all(weeks.map((w) => liveJson(`${id}/skate/${w.json}`)));
   const out = [];
   weeks.forEach((w, i) => {
