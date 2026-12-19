@@ -70,6 +70,55 @@
   .tag.indoor { background: var(--accent-soft); color: var(--accent); }
   .status { text-align: center; color: var(--muted); padding: 28px 0; }
   .status button { margin-top: 10px; font: inherit; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  /* date picker */
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); font-weight: 600; position: relative; }
+  .datebtn {
+    font: inherit; font-size: 1rem; font-weight: 400; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; width: 100%; min-height: 44px; text-align: left; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .datebtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cal {
+    position: absolute; top: 100%; right: 0; margin-top: 6px; z-index: 5; width: 290px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.18); color: var(--ink); font-weight: 400;
+  }
+  .cal[hidden] { display: none; }
+  .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 700; font-size: 0.95rem; }
+  .cal-head button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; width: 34px; height: 34px; cursor: pointer; }
+  .cal-head button:disabled { opacity: .35; cursor: default; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+  .cal-grid .dow { font-size: 0.72rem; color: var(--muted); font-weight: 600; padding: 2px 0 4px; }
+  .cal-grid button {
+    font: inherit; font-size: 0.9rem; height: 36px; border-radius: 9px; border: 1px solid transparent;
+    background: var(--accent-soft); color: var(--ink); cursor: pointer; font-weight: 600; position: relative;
+  }
+  .cal-grid button:hover { border-color: var(--accent); }
+  .cal-grid button:disabled { background: transparent; color: var(--muted); opacity: .45; cursor: default; font-weight: 400; border-color: transparent; }
+  .cal-grid button.today { border-color: var(--accent); }
+  .cal-grid button.sel { background: var(--accent); color: #fff; }
+  .cal-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 0.8rem; color: var(--muted); }
+  .cal-foot button { font: inherit; font-weight: 600; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 6px 0; }
+
+  /* closures */
+  :root { --bad: #c62828; --bad-soft: #fde8e8; --warn: #8a5a00; --warn-soft: #fff4d6; }
+  @media (prefers-color-scheme: dark) { :root { --bad: #ff6b6b; --bad-soft: #3a1a1a; --warn: #ffc94d; --warn-soft: #3a2f12; } }
+  .session.closed { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad) inset; }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); font-weight: 700; }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+  .banner { border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; font-size: 0.92rem; }
+  .banner.bad { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
+  .banner.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
+  .banner strong { display: block; margin-bottom: 2px; }
+  .closures { margin-top: 30px; }
+  .closures h2 { font-size: 1.1rem; margin: 0 0 4px; }
+  .closures .sub { color: var(--muted); font-size: 0.8rem; margin: 0 0 10px; }
+  .closure { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 0.9rem; }
+  .closure.bad { border-left-color: var(--bad); }
+  .closure .what { font-weight: 700; }
+  .closure.bad .what { color: var(--bad); }
+  .closure .meta { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+  .closure.mine { box-shadow: 0 0 0 2px var(--bad); }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
   @media (max-width: 420px) { .art svg { height: 76px; } .art .puck { height: 50px; } h1 { font-size: 1.45rem; } }
@@ -144,9 +193,11 @@
     <label>Rink
       <select id="rink"><option value="">All rinks</option></select>
     </label>
-    <label>Date
-      <select id="date"><option value="">All upcoming dates</option></select>
-    </label>
+    <div class="field" id="datefield">Date
+      <button type="button" class="datebtn" id="datebtn" aria-haspopup="dialog" aria-expanded="false"><span id="datelabel">All upcoming dates</span><span aria-hidden="true">📅</span></button>
+      <input type="hidden" id="date" value="">
+      <div class="cal" id="cal" role="dialog" aria-label="Pick a date" hidden></div>
+    </div>
     <label class="check full">
       <input type="checkbox" id="girls"> Girls &amp; women only sessions
     </label>
@@ -155,8 +206,15 @@
     </label>
   </form>
 
+  <div id="alertbox"></div>
   <p class="count" id="count"></p>
   <div id="list"><p class="status">Loading schedule…</p></div>
+
+  <section class="closures" aria-live="polite">
+    <h2>Rink closures &amp; alerts</h2>
+    <p class="sub" id="closuresub">Checking the City for closures…</p>
+    <div id="closures"></div>
+  </section>
 
   <footer id="footer">
     Data: <a href="https://open.toronto.ca/dataset/registered-programs-and-drop-in-courses-offering/" target="_blank" rel="noopener">City of Toronto Open Data</a>
@@ -172,9 +230,14 @@
   const MAX_SHOWN = 400; // keep the page quick when no filters are set
 
   const $ = (id) => document.getElementById(id);
-  const el = { age: $("age"), area: $("area"), rink: $("rink"), date: $("date"), girls: $("girls"), indoor: $("indoor"), list: $("list"), count: $("count") };
+  const el = { age: $("age"), area: $("area"), rink: $("rink"), date: $("date"), girls: $("girls"), indoor: $("indoor"), list: $("list"), count: $("count"),
+    datebtn: $("datebtn"), datelabel: $("datelabel"), cal: $("cal"), alertbox: $("alertbox"), closures: $("closures"), closuresub: $("closuresub") };
   let sessions = [];
   let RINKS = {};
+  let CLOSURES = {};        // Location ID -> { closed, reason, ... } (closed wins over alert)
+  let closureItems = [];
+  let availableDates = new Set();
+  let calMonth = null;      // "YYYY-MM" shown in the calendar
 
   // ---------- time helpers (always Toronto time) ----------
   function torontoNow() {
@@ -264,17 +327,16 @@
     Object.entries(RINKS)
       .filter(([, r]) => (!area || r.area === area) && (indoor || !r.indoor))
       .sort((a, b) => a[1].name.localeCompare(b[1].name))
-      .forEach(([id, r]) => el.rink.add(new Option(r.name + (r.indoor ? " (indoor)" : ""), id)));
+      .forEach(([id, r]) => {
+        const c = CLOSURES[id];
+        el.rink.add(new Option(r.name + (r.indoor ? " (indoor)" : "") + (c && c.closed ? " ⛔ closed" : ""), id));
+      });
     el.rink.value = [...el.rink.options].some((o) => o.value === keep) ? keep : "";
   }
 
   function buildSelects(upcoming, today) {
     [...new Set(Object.values(RINKS).map((r) => r.area).filter(Boolean))].sort()
       .forEach((a) => el.area.add(new Option(a, a)));
-    [...new Set(upcoming.map((s) => s.date))].forEach((d) => {
-      const label = (d === today ? "Today, " : d === addDays(today, 1) ? "Tomorrow, " : "") + fmtDate(d);
-      el.date.add(new Option(label, d));
-    });
     fillRinks();
   }
 
@@ -290,14 +352,13 @@
     const area = el.area.value, rink = el.rink.value, date = el.date.value;
     const girls = el.girls.checked, indoor = el.indoor.checked;
 
-    const shown = sessions.filter((s) => {
+    const base = sessions.filter((s) => {
       const r = RINKS[s.rink];
       if (s.date < now.date) return false;
       if (s.date === now.date && s.end <= now.minutes) return false;
       if (!indoor && r.indoor) return false;
       if (area && r.area !== area) return false;
       if (rink && String(s.rink) !== rink) return false;
-      if (date && s.date !== date) return false;
       if (girls && !/girls|women/i.test(s.title)) return false;
       if (gMin !== null) {
         // Show the session if its age range overlaps the chosen age group.
@@ -306,6 +367,11 @@
       }
       return true;
     });
+    availableDates = new Set(base.map((s) => s.date));
+    const shown = date ? base.filter((s) => s.date === date) : base;
+    updateDateLabel(now.date);
+    if (!el.cal.hidden) drawCalendar();
+    renderAlert();
 
     if (!shown.length) {
       el.count.textContent = "";
@@ -331,7 +397,8 @@
       }
       const live = s.date === now.date && s.start <= now.minutes && now.minutes < s.end;
       const card = document.createElement("div");
-      card.className = "session" + (live ? " now" : "");
+      const c = CLOSURES[s.rink];
+      card.className = "session" + (c && c.closed ? " closed" : live ? " now" : "");
       const url = `https://www.toronto.ca/data/parks/prd/facilities/complex/${s.rink}/index.html`;
       card.innerHTML = `
         <div class="row">
@@ -339,20 +406,136 @@
           <a class="rink" href="${url}" target="_blank" rel="noopener"></a>
         </div>
         <div class="row"><span></span><span class="where"></span></div>
-        <div class="tags">${live ? '<span class="tag live">On now</span>' : ""}${r.indoor ? '<span class="tag indoor">Indoor</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
+        <div class="tags">${c ? `<span class="tag ${c.closed ? "bad" : "warn"} cl"></span>` : ""}${live && !(c && c.closed) ? '<span class="tag live">On now</span>' : ""}${r.indoor ? '<span class="tag indoor">Indoor</span>' : ""}<span class="tag t"></span><span class="tag">${ageLabel(s)}</span></div>`;
       card.querySelector(".rink").textContent = r.name;
       card.querySelector(".where").textContent = [r.where, r.area].filter(Boolean).join(" · ");
       card.querySelector(".t").textContent = s.title;
+      if (c) card.querySelector(".cl").textContent = (c.closed ? "⛔ Rink closed" : "⚠ Alert") + (c.reason ? `: ${c.reason}` : "");
       frag.appendChild(card);
     }
     el.list.replaceChildren(frag);
   }
 
+  // ---------- date picker ----------
+  function updateDateLabel(today) {
+    const d = el.date.value;
+    el.datelabel.textContent = !d ? "All upcoming dates"
+      : (d === today ? "Today, " : d === addDays(today, 1) ? "Tomorrow, " : "") + fmtDate(d, { weekday: "short", month: "short", day: "numeric" });
+  }
+  function drawCalendar() {
+    const today = torontoNow().date;
+    const first = today.slice(0, 7);
+    const last = [...availableDates].sort().pop()?.slice(0, 7) || first;
+    if (!calMonth) calMonth = (el.date.value || today).slice(0, 7);
+    if (calMonth < first) calMonth = first;
+    const [y, m] = calMonth.split("-").map(Number);
+    const startDow = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const title = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("en-CA", { month: "long", year: "numeric", timeZone: "UTC" });
+    let html = `<div class="cal-head"><button type="button" data-nav="-1" aria-label="Previous month" ${calMonth <= first ? "disabled" : ""}>‹</button>
+      <span>${title}</span><button type="button" data-nav="1" aria-label="Next month" ${calMonth >= last ? "disabled" : ""}>›</button></div>
+      <div class="cal-grid">${["S","M","T","W","T","F","S"].map((d) => `<span class="dow">${d}</span>`).join("")}`;
+    for (let i = 0; i < startDow; i++) html += "<span></span>";
+    for (let day = 1; day <= daysIn; day++) {
+      const iso = `${calMonth}-${String(day).padStart(2, "0")}`;
+      const ok = iso >= today && availableDates.has(iso);
+      const cls = [iso === today ? "today" : "", iso === el.date.value ? "sel" : ""].join(" ").trim();
+      html += `<button type="button" data-day="${iso}" class="${cls}" ${ok ? "" : "disabled"} aria-label="${fmtDate(iso)}${ok ? "" : ", no sessions"}">${day}</button>`;
+    }
+    html += `</div><div class="cal-foot"><span>Shaded days have shinny</span><button type="button" data-all="1">Show all dates</button></div>`;
+    el.cal.innerHTML = html;
+  }
+  function openCal(open) {
+    el.cal.hidden = !open;
+    el.datebtn.setAttribute("aria-expanded", String(open));
+    if (open) { calMonth = null; drawCalendar(); }
+  }
+  function pickDate(iso) {
+    el.date.value = iso;
+    openCal(false);
+    render();
+  }
+
+  // ---------- closures ----------
+  async function loadClosures() {
+    try {
+      const r = await fetch("/api/closures", { headers: { Accept: "application/json" }, cache: "no-store" });
+      if (!r.ok) throw new Error(`Closures feed returned ${r.status}`);
+      const j = await r.json();
+      closureItems = j.items || [];
+      CLOSURES = {};
+      for (const it of closureItems) {
+        const cur = CLOSURES[it.loc];
+        if (!cur || (it.closed && !cur.closed)) CLOSURES[it.loc] = it;
+      }
+      const t = new Date().toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+      el.closuresub.innerHTML = `Live from the <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's closures page</a>. Last checked ${t}; refreshes every 5 minutes.`;
+    } catch (err) {
+      console.error(err);
+      el.closuresub.innerHTML = `Couldn't reach the City's closures feed just now. Check the <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's closures page</a> before heading out.`;
+    }
+    renderClosures();
+    if (sessions.length) { fillRinks(); render(); }
+  }
+  // Reason plus comments, skipping comments that just repeat the reason.
+  function why(it) {
+    const norm = (t) => (t || "").toLowerCase().replace(/[^a-z]/g, "");
+    const parts = [it.reason];
+    if (it.comments && !norm(it.comments).startsWith(norm(it.reason))) parts.push(it.comments);
+    else if (it.comments && norm(it.comments) !== norm(it.reason)) parts[0] = it.comments;
+    return parts.filter(Boolean).join(". ").replace(/\.\s*\./g, ".").trim();
+  }
+  function renderClosures() {
+    const sel = el.rink.value;
+    if (!closureItems.length) { el.closures.innerHTML = el.closuresub.textContent.startsWith("Couldn't") ? "" : `<p class="sub">No closures or alerts posted right now. 🎉</p>`; return; }
+    const frag = document.createDocumentFragment();
+    for (const it of closureItems) {
+      const d = document.createElement("div");
+      d.className = "closure" + (it.closed ? " bad" : "") + (sel && String(it.loc) === sel ? " mine" : "");
+      d.innerHTML = `<div class="what"></div><div class="why"></div><div class="meta"></div>`;
+      const ours = RINKS[it.loc];
+      d.querySelector(".what").textContent = (it.closed ? "⛔ Closed: " : "⚠ Alert: ") + (ours ? ours.name : it.name);
+      d.querySelector(".why").textContent = why(it);
+      d.querySelector(".meta").textContent = [ours ? it.name : "", it.posted ? `Posted ${fmtDate(it.posted.slice(0, 10), { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(" · ");
+      frag.appendChild(d);
+    }
+    el.closures.replaceChildren(frag);
+  }
+  function renderAlert() {
+    const sel = el.rink.value;
+    const c = sel && CLOSURES[sel];
+    if (!c) { el.alertbox.replaceChildren(); return; }
+    const b = document.createElement("div");
+    b.className = "banner " + (c.closed ? "bad" : "warn");
+    b.innerHTML = "<strong></strong><span></span>";
+    b.querySelector("strong").textContent = c.closed ? `⛔ ${RINKS[sel]?.name || c.name} is closed right now` : `⚠ Alert for ${RINKS[sel]?.name || c.name}`;
+    b.querySelector("span").textContent = why(c) + (c.closed ? ". Don't make the trip until the City reopens it." : "");
+    el.alertbox.replaceChildren(b);
+    renderClosures();
+  }
+
   async function init() {
+    loadClosures();
+    setInterval(loadClosures, 5 * 60 * 1000);
+    el.datebtn.addEventListener("click", () => openCal(el.cal.hidden));
+    el.cal.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.disabled) return;
+      if (b.dataset.nav) {
+        const [y, m] = calMonth.split("-").map(Number);
+        const d = new Date(Date.UTC(y, m - 1 + Number(b.dataset.nav), 1));
+        calMonth = d.toISOString().slice(0, 7);
+        drawCalendar();
+      } else if (b.dataset.day) pickDate(b.dataset.day);
+      else if (b.dataset.all) pickDate("");
+    });
+    document.addEventListener("click", (e) => { if (!el.cal.hidden && !$("datefield").contains(e.target)) openCal(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.cal.hidden) { openCal(false); el.datebtn.focus(); } });
     try {
       const data = await fetchData();
       RINKS = data.rinks;
       sessions = expand(data.sessions);
+      renderClosures();
       const today = torontoNow().date;
       buildSelects(sessions.filter((s) => s.date >= today), today);
       loadFilters();
@@ -360,7 +543,7 @@
       const form = $("filters");
       form.addEventListener("change", (e) => {
         if (e.target === el.area || e.target === el.indoor) fillRinks();
-        saveFilters(); render();
+        saveFilters(); render(); renderClosures();
       });
       setInterval(render, 60 * 1000); // keep "On now" and past sessions current
     } catch (err) {

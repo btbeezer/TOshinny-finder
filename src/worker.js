@@ -26,6 +26,9 @@ export default {
     if (url.pathname === "/api/schedule" && request.method === "GET") {
       return schedule(request, ctx);
     }
+    if (url.pathname === "/api/closures" && request.method === "GET") {
+      return closures();
+    }
     return env.ASSETS.fetch(request);
   },
 };
@@ -133,6 +136,34 @@ async function schedule(request, ctx) {
   const res = json(payload, 200, { "Cache-Control": `public, max-age=300, s-maxage=${CACHE_SECONDS}` });
   ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
+}
+
+// Live rink closures and alerts, from the feed behind the City's
+// "Ice Rink Closures & Service Alerts" page. Status 0 = closed, 2 = alert.
+const CLOSURES_FEED = "https://www.toronto.ca/data/parks/live/skate.json";
+
+async function closures() {
+  try {
+    const r = await fetch(CLOSURES_FEED, {
+      headers: { Accept: "application/json" },
+      cf: { cacheTtl: 120, cacheEverything: true },
+    });
+    if (!r.ok) throw new Error(`City closures feed returned ${r.status}.`);
+    const body = await r.json();
+    const clean = (v) => (v && !/^none$/i.test(String(v).trim()) ? String(v).trim().replace(/\s+/g, " ") : "");
+    const items = (body?.assets || []).map((a) => ({
+      loc: +a.LocationID,
+      name: clean(a.AssetName),
+      reason: clean(a.Reason),
+      comments: clean(a.Comments),
+      posted: clean(a.PostedDate),
+      closed: +a.Status === 0,
+    }));
+    items.sort((a, b) => (b.closed - a.closed) || b.posted.localeCompare(a.posted));
+    return json({ fetched: new Date().toISOString(), items }, 200, { "Cache-Control": "public, max-age=120" });
+  } catch (err) {
+    return json({ error: err.message || "Could not reach the City closures feed." }, 502);
+  }
 }
 
 function json(obj, status = 200, extra = {}) {
