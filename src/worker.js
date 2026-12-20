@@ -1,3 +1,5 @@
+import { DurableObject } from "cloudflare:workers";
+
 // Cloudflare Worker: serves the static site from ./public and answers GET /api/schedule.
 // /api/schedule pulls every drop-in shinny and pick-up hockey session in the City of
 // Toronto open data, adds each rink's name, area and indoor/outdoor type, and caches
@@ -43,16 +45,24 @@ function areaFor(id, district, postal) {
 }
 
 export default {
+  // Cloudflare runs this every 2 minutes (see "triggers" in wrangler.jsonc).
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(refresh(env));
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/schedule" && request.method === "GET") {
       return schedule(request, ctx);
     }
+    if (url.pathname === "/api/snapshot" && request.method === "GET") {
+      return snapshot(env);
+    }
     if (url.pathname === "/api/live" && request.method === "GET") {
       return live(url);
     }
     if (url.pathname === "/api/closures" && request.method === "GET") {
-      return closures();
+      return closures(env);
     }
     return env.ASSETS.fetch(request);
   },
@@ -97,6 +107,18 @@ async function schedule(request, ctx) {
 
   let payload;
   try {
+    payload = await buildSchedule();
+  } catch (err) {
+    return json({ error: err.message || "Could not reach the City of Toronto data service." }, 502);
+  }
+  const res = json(payload, 200, { "Cache-Control": `public, max-age=300, s-maxage=${CACHE_SECONDS}` });
+  ctx.waitUntil(cache.put(cacheKey, res.clone()));
+  return res;
+}
+
+// Rinks (names, areas, indoor/outdoor) plus the open data sessions. Throws on failure.
+async function buildSchedule() {
+  {
     const [shinny, hockey, indoor, outdoor] = await Promise.all([
       searchSessions("shinny"),
       searchSessions("hockey"),
@@ -162,14 +184,8 @@ async function schedule(request, ctx) {
       rinks[id].area = areaFor(id, rinks[id].area, clean(r["Postal Code"]));
     }
 
-    payload = { fetched: new Date().toISOString(), rinks, sessions };
-  } catch (err) {
-    return json({ error: err.message || "Could not reach the City of Toronto data service." }, 502);
+    return { fetched: new Date().toISOString(), rinks, sessions };
   }
-
-  const res = json(payload, 200, { "Cache-Control": `public, max-age=300, s-maxage=${CACHE_SECONDS}` });
-  ctx.waitUntil(cache.put(cacheKey, res.clone()));
-  return res;
 }
 
 // ---------- live schedule ----------
@@ -262,8 +278,23 @@ async function live(url) {
 // "Ice Rink Closures & Service Alerts" page. Status 0 = closed, 2 = alert.
 const CLOSURES_FEED = "https://www.toronto.ca/data/parks/live/skate.json";
 
-async function closures() {
+async function closures(env) {
+  // Prefer the saved copy the scheduled job keeps fresh; fall back to asking the City.
+  let saved = null;
+  try { saved = (await store(env).getMany(["closures"])).closures || null; } catch (_) {}
+  if (saved && Date.now() - Date.parse(saved.fetched) < 15 * 60 * 1000) {
+    return json({ ...saved, saved: true }, 200, { "Cache-Control": "public, max-age=60" });
+  }
   try {
+    return json(await fetchClosures(), 200, { "Cache-Control": "public, max-age=120" });
+  } catch (err) {
+    if (saved) return json({ ...saved, saved: true, stale: true }, 200, { "Cache-Control": "public, max-age=60" });
+    return json({ error: err.message || "Could not reach the City closures feed." }, 502);
+  }
+}
+
+async function fetchClosures() {
+  {
     const r = await fetch(CLOSURES_FEED, {
       headers: { Accept: "application/json" },
       cf: { cacheTtl: 120, cacheEverything: true },
@@ -297,9 +328,7 @@ async function closures() {
       } catch (_) { /* areas are a nice-to-have; closures still show */ }
     }
     items.sort((a, b) => (b.closed - a.closed) || b.posted.localeCompare(a.posted));
-    return json({ fetched: new Date().toISOString(), items }, 200, { "Cache-Control": "public, max-age=120" });
-  } catch (err) {
-    return json({ error: err.message || "Could not reach the City closures feed." }, 502);
+    return { fetched: new Date().toISOString(), items };
   }
 }
 
@@ -308,4 +337,94 @@ function json(obj, status = 200, extra = {}) {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", ...extra },
   });
+}
+
+// ---------- saved copy (scheduled job + Durable Object storage) ----------
+// A cron trigger runs refresh() every 2 minutes. Each run stays under the free plan's
+// 50 outside requests: it saves the closures feed and the live schedule for the next
+// RINKS_PER_RUN rinks, so all ~110 rinks are refreshed about every half hour. Every
+// 6 hours a run refreshes the rink list and open data instead. Visitors read the saved
+// copy from /api/snapshot. If the City doesn't answer, the last good copy is kept.
+const RINKS_PER_RUN = 8;
+const META_MAX_AGE = 6 * 60 * 60 * 1000;
+const CHUNK = 1500; // open data rows per stored value
+
+export class Store extends DurableObject {
+  async getMany(keys) { return Object.fromEntries(await this.ctx.storage.get(keys)); }
+  async putMany(entries) { await this.ctx.storage.put(entries); }
+  async deleteMany(keys) { await this.ctx.storage.delete(keys); }
+  async all() { return Object.fromEntries(await this.ctx.storage.list()); }
+}
+
+const store = (env) => env.STORE.get(env.STORE.idFromName("main"));
+
+async function refresh(env) {
+  const db = store(env);
+  const now = new Date().toISOString();
+  const got = await db.getMany(["state", "meta"]);
+  const state = got.state || { cursor: 0 };
+  let meta = got.meta;
+
+  if (!meta || Date.now() - Date.parse(meta.fetched) > META_MAX_AGE) {
+    try {
+      const fresh = await buildSchedule();
+      const entries = { meta: { fetched: fresh.fetched, rinks: fresh.rinks, chunks: Math.ceil(fresh.sessions.length / CHUNK) } };
+      for (let i = 0; i * CHUNK < fresh.sessions.length; i++) entries[`od:${i}`] = fresh.sessions.slice(i * CHUNK, (i + 1) * CHUNK);
+      entries.state = { ...state, metaRun: now };
+      await db.putMany(entries);
+      return; // one job per run keeps us under the request limit
+    } catch (err) {
+      console.error("Open data refresh failed:", err.message);
+      if (!meta) return;
+    }
+  }
+
+  const entries = {};
+  try {
+    entries.closures = await fetchClosures();
+  } catch (err) {
+    console.error("Closures refresh failed:", err.message);
+  }
+
+  const ids = Object.keys(meta.rinks).map(Number).sort((a, b) => a - b);
+  const start = (state.cursor || 0) % ids.length;
+  const batch = ids.slice(start, start + RINKS_PER_RUN);
+  const results = await Promise.allSettled(batch.map(liveRink));
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") entries[`live:${batch[i]}`] = { fetched: now, rows: r.value };
+    else console.error(`Live schedule for ${batch[i]} failed:`, r.reason?.message);
+  });
+  const next = start + RINKS_PER_RUN >= ids.length ? 0 : start + RINKS_PER_RUN;
+  entries.state = { ...state, cursor: next, lastRun: now, ...(next === 0 ? { lastCycle: now } : {}) };
+  await db.putMany(entries);
+}
+
+async function snapshot(env) {
+  let all;
+  try {
+    all = await store(env).all();
+  } catch (err) {
+    return json({ error: "Saved copy unavailable." }, 503);
+  }
+  if (!all.meta) return json({ error: "Saved copy not ready yet." }, 503);
+  const open = [];
+  for (let i = 0; i < (all.meta.chunks || 0); i++) open.push(...(all[`od:${i}`] || []));
+  const liveAt = {};
+  const sessions = [];
+  for (const id of Object.keys(all.meta.rinks)) {
+    const saved = all[`live:${id}`];
+    if (saved) { liveAt[id] = saved.fetched; sessions.push(...saved.rows); }
+  }
+  for (const r of open) if (!liveAt[r.l]) sessions.push(r);
+  const missing = Object.keys(all.meta.rinks).filter((id) => !liveAt[id]).map(Number);
+  const times = Object.values(liveAt).sort();
+  return json({
+    fetched: all.meta.fetched,
+    rinks: all.meta.rinks,
+    sessions,
+    missing,
+    oldestLive: times[0] || null,
+    newestLive: times[times.length - 1] || null,
+    closures: all.closures || null,
+  }, 200, { "Cache-Control": "public, max-age=60" });
 }

@@ -1,10 +1,17 @@
 {
   // Must match the Worker's name in your Cloudflare dashboard.
-  "name": "shinny-site",
+  "name": "toshinny-finder",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
-  }
+  },
+  // Saved copy of the City schedules. Durable Objects need no dashboard setup.
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "Store" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  // Refresh the saved copy every 2 minutes (a slice of rinks each time; see refresh()).
+  "triggers": { "crons": ["*/2 * * * *"] }
 }

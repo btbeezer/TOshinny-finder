@@ -296,7 +296,7 @@
 (() => {
   const TZ = "America/Toronto";
   const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  const API_VERSION = 5;
+  const API_VERSION = 6;
   const MAX_SHOWN = 400; // keep the page quick when no filters are set
 
   const $ = (id) => document.getElementById(id);
@@ -334,6 +334,15 @@
   // ---------- data ----------
   // The "?v=" part changes whenever the data format changes, so browsers never reuse
   // an old cached copy. Retries cover a brief hiccup at the City's data service.
+  async function fetchSnapshot() {
+    try {
+      const r = await fetch(`/api/snapshot?v=${API_VERSION}`, { headers: { Accept: "application/json" } });
+      if (!r.ok) return null;
+      const j = await r.json();
+      return j && j.rinks && Array.isArray(j.sessions) ? j : null;
+    } catch (_) { return null; }
+  }
+
   async function fetchData() {
     let lastErr;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -568,8 +577,8 @@
         const cur = CLOSURES[it.loc];
         if (!cur || (it.closed && !cur.closed)) CLOSURES[it.loc] = it;
       }
-      const t = new Date().toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
-      el.closuresub.innerHTML = `Live from the <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's closures page</a>. Last checked ${t}; refreshes every 5 minutes.`;
+      const t = new Date(j.fetched || Date.now()).toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).replace(/\.$/, "");
+      el.closuresub.innerHTML = `Live from the <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's closures page</a>. Last updated ${t}; refreshes every few minutes.`;
     } catch (err) {
       console.error(err);
       el.closuresub.innerHTML = `Couldn't reach the City's closures feed just now. Check the <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/" target="_blank" rel="noopener">City's closures page</a> before heading out.`;
@@ -644,8 +653,9 @@
     sessions = expand(rows);
     HAS_SESSIONS = new Set(sessions.map((s) => s.rink));
   }
-  async function loadLive() {
-    const ids = Object.keys(RINKS);
+  async function loadLive(ids, savedNote) {
+    const src = $("source");
+    if (!ids.length) { src.textContent = savedNote || ""; return; }
     const batches = [];
     for (let i = 0; i < ids.length; i += 9) batches.push(ids.slice(i, i + 9));
     let done = 0, failed = 0, pending = null;
@@ -653,7 +663,6 @@
       if (pending) return;
       pending = setTimeout(() => { pending = null; rebuild(); fillRinks(); render(); }, 250);
     };
-    const src = $("source");
     src.textContent = "Checking toronto.ca for the latest schedule…";
     const run = async (batch) => {
       try {
@@ -700,9 +709,24 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("agepanel").hidden) { openAges(false); $("agebtn").focus(); } });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.cal.hidden) { openCal(false); el.datebtn.focus(); } });
     try {
-      const data = await fetchData();
-      RINKS = data.rinks;
-      OPEN_DATA = data.sessions;
+      // Fast path: the saved copy Cloudflare refreshes from toronto.ca every 30 minutes.
+      // If it isn't available, build the schedule from the City directly.
+      const snap = await fetchSnapshot();
+      let missing, savedNote = "";
+      if (snap) {
+        RINKS = snap.rinks;
+        OPEN_DATA = snap.sessions;
+        missing = snap.missing.map(String);
+        if (snap.newestLive) {
+          const fmt = (iso) => new Date(iso).toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).replace(/\.$/, "");
+          savedNote = `Schedule from toronto.ca, refreshed every 30 minutes (last update ${fmt(snap.newestLive)}).`;
+        }
+      } else {
+        const data = await fetchData();
+        RINKS = data.rinks;
+        OPEN_DATA = data.sessions;
+        missing = Object.keys(RINKS);
+      }
       rebuild();
       renderClosures();
       const today = torontoNow().date;
@@ -716,7 +740,7 @@
         saveFilters(); render(); renderClosures();
       });
       setInterval(render, 60 * 1000); // keep "On now" and past sessions current
-      loadLive();
+      loadLive(missing, savedNote);
     } catch (err) {
       console.error(err);
       el.list.innerHTML = `<p class="status">Couldn't load the schedule right now.<br><button onclick="location.reload()">Try again</button></p>`;
