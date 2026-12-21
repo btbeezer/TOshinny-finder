@@ -757,8 +757,8 @@
         OPEN_DATA = snap.sessions;
         missing = snap.missing.map(String);
         if (snap.newestLive) {
-          const fmt = (iso) => new Date(iso).toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).replace(/\.$/, "");
-          savedNote = `Schedule from toronto.ca, refreshed every 30 minutes (last update ${fmt(snap.newestLive)}).`;
+          const fmt = (iso) => new Date(iso).toLocaleTimeString("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+          savedNote = `Schedule from toronto.ca, refreshed every 30 minutes. Last update: ${fmt(snap.newestLive)}`;
         }
       } else {
         const data = await fetchData();
