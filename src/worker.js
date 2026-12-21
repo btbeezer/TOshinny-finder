@@ -47,13 +47,20 @@ function areaFor(id, district, postal) {
 export default {
   // Cloudflare runs this every 2 minutes (see "triggers" in wrangler.jsonc).
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(refresh(env));
+    ctx.waitUntil(refresh(env).catch(async (err) => {
+      console.error("refresh failed:", err);
+      try { await store(env).putMany({ lastError: { at: new Date().toISOString(), message: String(err?.stack || err) } }); } catch (_) {}
+    }));
   },
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/api/schedule" && request.method === "GET") {
       return schedule(request, ctx);
+    }
+    if (url.pathname === "/api/status" && request.method === "GET") {
+      const got = await store(env).getMany(["state", "lastError", "meta"]).catch((e) => ({ error: String(e) }));
+      return json({ state: got.state || null, lastError: got.lastError || null, metaFetched: got.meta?.fetched || null, error: got.error || null });
     }
     if (url.pathname === "/api/snapshot" && request.method === "GET") {
       return snapshot(env);
@@ -375,6 +382,7 @@ async function refresh(env) {
       return; // one job per run keeps us under the request limit
     } catch (err) {
       console.error("Open data refresh failed:", err.message);
+      await db.putMany({ lastError: { at: now, message: `open data: ${err?.stack || err}` } });
       if (!meta) return;
     }
   }
