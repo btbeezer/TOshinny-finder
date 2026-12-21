@@ -7,6 +7,14 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  // The site's own domain (registered in the same Cloudflare account).
+  "routes": [
+    { "pattern": "torontoodrfinder.ca", "custom_domain": true },
+    { "pattern": "www.torontoodrfinder.ca", "custom_domain": true }
+  ],
+  // Keep the free *.workers.dev address working too.
+  "workers_dev": true,
+  "preview_urls": false,
   // Saved copy of the City schedules. Durable Objects need no dashboard setup.
   "durable_objects": {
     "bindings": [{ "name": "STORE", "class_name": "Store" }]

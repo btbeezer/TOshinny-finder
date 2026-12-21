@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 // Cloudflare Worker: serves the static site from ./public and answers GET /api/schedule.
 // /api/schedule pulls every drop-in shinny and pick-up hockey session in the City of
 // Toronto open data, adds each rink's name, area and indoor/outdoor type, and caches
-// the result for 6 hours (the cache only works on a custom domain, not *.workers.dev).
+// the result for 6 hours. Visitors normally get the saved copy from /api/snapshot instead.
 
 const API = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/datastore_search";
 // "Registered Programs and Drop In Courses Offering" dataset
@@ -63,7 +63,7 @@ export default {
       return json({ state: got.state || null, lastError: got.lastError || null, metaFetched: got.meta?.fetched || null, error: got.error || null });
     }
     if (url.pathname === "/api/snapshot" && request.method === "GET") {
-      return snapshot(env);
+      return snapshot(env, ctx);
     }
     if (url.pathname === "/api/live" && request.method === "GET") {
       return live(url);
@@ -407,13 +407,30 @@ async function refresh(env) {
   await db.putMany(entries);
 }
 
-async function snapshot(env) {
+// Backup for the cron trigger: if no run has happened in the last 3 minutes, a visit
+// starts one in the background (the visit's own request budget covers it).
+const RUN_EVERY_MS = 3 * 60 * 1000;
+function maybeRefresh(env, ctx, state) {
+  const last = Date.parse(state?.lastRun || state?.metaRun || 0) || 0;
+  const started = Date.parse(state?.startedAt || 0) || 0;
+  if (Date.now() - Math.max(last, started) < RUN_EVERY_MS) return;
+  ctx.waitUntil((async () => {
+    const db = store(env);
+    await db.putMany({ state: { ...(state || {}), startedAt: new Date().toISOString() } });
+    await refresh(env);
+  })().catch(async (err) => {
+    try { await store(env).putMany({ lastError: { at: new Date().toISOString(), message: String(err?.stack || err) } }); } catch (_) {}
+  }));
+}
+
+async function snapshot(env, ctx) {
   let all;
   try {
     all = await store(env).all();
   } catch (err) {
     return json({ error: "Saved copy unavailable." }, 503);
   }
+  maybeRefresh(env, ctx, all.state);
   if (!all.meta) return json({ error: "Saved copy not ready yet." }, 503);
   const open = [];
   for (let i = 0; i < (all.meta.chunks || 0); i++) open.push(...(all[`od:${i}`] || []));

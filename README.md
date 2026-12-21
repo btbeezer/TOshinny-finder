@@ -4,8 +4,14 @@ This is a Cloudflare Worker that serves a static page. It shows City of Toronto 
 
 ## Layout
 - `public/index.html`: the whole front end.
-- `src/worker.js`: serves `public/` and answers `/api/schedule`. That route searches the City's "Drop-in" table for shinny and pick-up hockey, adds rink names, areas and indoor/outdoor type from the Locations and Facilities tables, and caches the result for 6 hours. The cache only works on a custom domain; on `*.workers.dev` every visit fetches fresh data, which is fine at low traffic.
+- `src/worker.js`: serves `public/` and the API.
+  - `/api/snapshot`: the saved copy the page reads first. A cron trigger (every 2 minutes) and, as a backup, visits refresh it a slice at a time: the closures feed plus the live toronto.ca schedule for 8 rinks per run, so every rink is refreshed about every 30 minutes. Every 6 hours a run refreshes the rink list and open data. Stored in a Durable Object (`Store`), which needs no dashboard setup. `/api/status` shows the job's progress and last error.
+  - `/api/live?ids=…`: live toronto.ca schedule for up to 9 rinks, used only for rinks with no saved copy yet.
+  - `/api/schedule`: rinks plus the City's open data "Drop-in" table (the final fallback; it lags a few days).
+  - `/api/closures`: rink closures and alerts (saved copy first, then the City feed).
 - `wrangler.jsonc`: Worker config. `name` must match the Worker's name in the Cloudflare dashboard.
+
+Live site: https://torontoodrfinder.ca (also https://toshinny-finder.btbeesley.workers.dev).
 
 Data source: the "Registered Programs and Drop In Courses Offering" dataset, "Drop-in" resource `c99ec04f-4540-482c-9ee4-efb38774eab4`.
 
