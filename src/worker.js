@@ -62,6 +62,9 @@ export default {
     if (url.pathname === "/api/feedback" && request.method === "POST") {
       return feedback(request, env);
     }
+    if (url.pathname === "/api/report" && request.method === "POST") {
+      return report(request, env);
+    }
     if (url.pathname === "/api/status" && request.method === "GET") {
       const got = await store(env).getMany(["state", "lastError", "meta"]).catch((e) => ({ error: String(e) }));
       return json({ state: got.state || null, lastError: got.lastError || null, metaFetched: got.meta?.fetched || null, error: got.error || null, feedbackEmail: { binding: !!env.FEEDBACK_EMAIL, destinationSet: !!env.FEEDBACK_TO } });
@@ -530,6 +533,46 @@ async function feedback(request, env) {
   } catch (err) {
     console.error("Feedback email failed:", err);
     return json({ error: "Couldn't send that just now." }, 502);
+  }
+  return json({ ok: true });
+}
+
+// ---------- private weekly report ----------
+// The weekly visitor summary (run by a scheduled Claude task) posts its text here and
+// it is emailed to the same private address as the feedback form. Only a caller with
+// the private key can use it; this file holds just the key's SHA-256 fingerprint.
+const REPORT_KEY_SHA256 = "e9786465d2c362d2cbf8a94e2f515f1c58c2a275e705a7ea05cdad8f39871571";
+
+async function report(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  const want = Uint8Array.from(REPORT_KEY_SHA256.match(/../g), (h) => parseInt(h, 16));
+  if (!token || !crypto.subtle.timingSafeEqual(digest, want)) {
+    return json({ error: "Not allowed." }, 403);
+  }
+  let body;
+  try { body = await request.json(); } catch (_) { return json({ error: "Couldn't read that." }, 400); }
+  const subject = String(body.subject || "ODR Finder weekly visitors").replace(/[\r\n\t]+/g, " ").trim().slice(0, 150);
+  const text = String(body.text || "").trim().slice(0, 5000);
+  if (!text) return json({ error: "No text." }, 400);
+  if (!env.FEEDBACK_EMAIL || !env.FEEDBACK_TO) return json({ error: "Email isn't set up." }, 503);
+  const headers = [
+    `From: Toronto ODR Finder <${FEEDBACK_FROM}>`,
+    `To: <${env.FEEDBACK_TO}>`,
+    `Subject: =?UTF-8?B?${b64(subject)}?=`,
+    `Message-ID: <${crypto.randomUUID()}@torontoodrfinder.ca>`,
+    `Date: ${new Date().toUTCString()}`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=utf-8",
+    "Content-Transfer-Encoding: base64",
+  ];
+  const raw = headers.join("\r\n") + "\r\n\r\n" + b64(text.replace(/\r?\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
+  try {
+    await env.FEEDBACK_EMAIL.send(new EmailMessage(FEEDBACK_FROM, env.FEEDBACK_TO, raw));
+  } catch (err) {
+    console.error("Report email failed:", err);
+    return json({ error: "Couldn't send just now." }, 502);
   }
   return json({ ok: true });
 }
