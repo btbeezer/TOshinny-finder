@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { EmailMessage } from "cloudflare:email";
 
 // Cloudflare Worker: serves the static site from ./public and answers GET /api/schedule.
 // /api/schedule pulls every drop-in shinny and pick-up hockey session in the City of
@@ -58,9 +59,12 @@ export default {
     if (url.pathname === "/api/schedule" && request.method === "GET") {
       return schedule(request, ctx);
     }
+    if (url.pathname === "/api/feedback" && request.method === "POST") {
+      return feedback(request, env);
+    }
     if (url.pathname === "/api/status" && request.method === "GET") {
       const got = await store(env).getMany(["state", "lastError", "meta"]).catch((e) => ({ error: String(e) }));
-      return json({ state: got.state || null, lastError: got.lastError || null, metaFetched: got.meta?.fetched || null, error: got.error || null });
+      return json({ state: got.state || null, lastError: got.lastError || null, metaFetched: got.meta?.fetched || null, error: got.error || null, feedbackEmail: { binding: !!env.FEEDBACK_EMAIL, destinationSet: !!env.FEEDBACK_TO } });
     }
     if (url.pathname === "/api/snapshot" && request.method === "GET") {
       return snapshot(env, ctx);
@@ -361,6 +365,20 @@ export class Store extends DurableObject {
   async putMany(entries) { await this.ctx.storage.put(entries); }
   async deleteMany(keys) { await this.ctx.storage.delete(keys); }
   async all() { return Object.fromEntries(await this.ctx.storage.list()); }
+  // Count one hit for this key in the current hour; true if still under the limit.
+  async allow(key, limit) {
+    const hour = new Date().toISOString().slice(0, 13);
+    const k = `rl:${key}:${hour}`;
+    const n = ((await this.ctx.storage.get(k)) || 0) + 1;
+    await this.ctx.storage.put(k, n);
+    if (n === 1) await this.ctx.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
+    return n <= limit;
+  }
+  async alarm() {
+    const hour = new Date().toISOString().slice(0, 13);
+    const old = [...(await this.ctx.storage.list({ prefix: "rl:" })).keys()].filter((k) => !k.endsWith(`:${hour}`));
+    if (old.length) await this.ctx.storage.delete(old.slice(0, 128));
+  }
 }
 
 const store = (env) => env.STORE.get(env.STORE.idFromName("main"));
@@ -452,4 +470,73 @@ async function snapshot(env, ctx) {
     newestLive: times[times.length - 1] || null,
     closures: all.closures || null,
   }, 200, { "Cache-Control": "public, max-age=60" });
+}
+
+// ---------- feedback form ----------
+// Sends the visitor's note through Cloudflare Email Routing (the FEEDBACK_EMAIL
+// send_email binding) to the address in the FEEDBACK_TO secret, which is set in the
+// Cloudflare dashboard and never stored in this repo. Spam protection: a hidden
+// honeypot field, a minimum time on the form, length limits and an hourly limit per IP.
+const FEEDBACK_FROM = "form@torontoodrfinder.ca";
+
+async function feedback(request, env) {
+  let body;
+  try { body = await request.json(); } catch (_) { return json({ error: "Couldn't read that." }, 400); }
+  const oneLine = (v, max) => String(v || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
+  const message = String(body.message || "").trim().slice(0, 2000);
+  const email = oneLine(body.email, 200);
+  const rinkName = oneLine(body.rinkName, 120);
+  const rinkId = oneLine(body.rinkId, 12);
+
+  // Bots fill the hidden field or submit instantly; pretend it worked.
+  if (body.website || Number(body.elapsed) < 3000) return json({ ok: true });
+  if (message.length < 3) return json({ error: "Please write a few words first." }, 400);
+  if (email && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email)) return json({ error: "That email doesn't look right." }, 400);
+  if ((message.match(/https?:\/\//g) || []).length > 3) return json({ error: "Please leave out the links." }, 400);
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  try {
+    if (!(await store(env).allow(ip, 5))) return json({ error: "That's a lot of notes in a short time. Please try again later." }, 429);
+  } catch (_) {}
+
+  if (!env.FEEDBACK_EMAIL || !env.FEEDBACK_TO) {
+    return json({ error: "The form isn't connected to email yet." }, 503);
+  }
+
+  const subject = `ODR Finder feedback${rinkName ? `: ${rinkName}` : ""}`;
+  const text = [
+    message,
+    "",
+    "---",
+    `Rink: ${rinkName ? `${rinkName} (Location ${rinkId})` : "not specified"}`,
+    `Reply to: ${email || "no email given"}`,
+    `Page: ${oneLine(body.page, 300)}`,
+    `Sent: ${new Date().toISOString()}`,
+  ].join("\r\n");
+  const headers = [
+    `From: Toronto ODR Finder <${FEEDBACK_FROM}>`,
+    `To: <${env.FEEDBACK_TO}>`,
+    ...(email ? [`Reply-To: <${email}>`] : []),
+    `Subject: =?UTF-8?B?${b64(subject)}?=`,
+    `Message-ID: <${crypto.randomUUID()}@torontoodrfinder.ca>`,
+    `Date: ${new Date().toUTCString()}`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=utf-8",
+    "Content-Transfer-Encoding: base64",
+  ];
+  const raw = headers.join("\r\n") + "\r\n\r\n" + b64(text).replace(/.{76}/g, "$&\r\n");
+  try {
+    await env.FEEDBACK_EMAIL.send(new EmailMessage(FEEDBACK_FROM, env.FEEDBACK_TO, raw));
+  } catch (err) {
+    console.error("Feedback email failed:", err);
+    return json({ error: "Couldn't send that just now." }, 502);
+  }
+  return json({ ok: true });
+}
+
+function b64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
 }

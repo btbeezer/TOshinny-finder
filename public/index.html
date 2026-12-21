@@ -125,6 +125,21 @@
   dialog.bio h2 { margin: 0 0 8px; font-size: 1.15rem; }
   dialog.bio p { margin: 0 0 10px; font-size: 0.95rem; }
   dialog.bio button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--accent); color: #fff; cursor: pointer; float: right; }
+  .fbbtn { display: block; margin: 18px auto 0; font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 12px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+  dialog.fb { border: 1px solid var(--line); border-radius: 16px; padding: 20px; max-width: 420px; width: calc(100% - 32px); color: var(--ink); background: var(--card); box-shadow: 0 16px 40px rgba(0,0,0,.25); }
+  dialog.fb::backdrop { background: rgba(10, 20, 35, .45); }
+  dialog.fb h2 { margin: 0 0 4px; font-size: 1.15rem; }
+  dialog.fb p { margin: 0 0 12px; font-size: 0.9rem; color: var(--muted); }
+  dialog.fb label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+  dialog.fb textarea, dialog.fb input[type=email] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
+  dialog.fb textarea { min-height: 110px; resize: vertical; }
+  dialog.fb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  dialog.fb .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  dialog.fb .actions button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  dialog.fb .actions button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  dialog.fb .msg { font-size: 0.9rem; margin: 8px 0 0; }
+  dialog.fb .msg.bad { color: var(--bad); }
+  dialog.fb .msg.ok { color: var(--now); font-weight: 600; }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
   .disclaimer { font-weight: 700; font-size: 0.9rem; margin: -6px 0 12px; text-align: center; }
@@ -286,7 +301,31 @@
     <form method="dialog"><button>Back to the ice</button></form>
   </dialog>
 
+  <button type="button" class="fbbtn" id="fbopen">Spot a wrong time? Tell us</button>
+  <dialog class="fb" id="fb" aria-labelledby="fb-title">
+    <form id="fbform" novalidate>
+      <h2 id="fb-title">Spot a wrong time? Tell us</h2>
+      <p>Wrong times, missing rinks, ideas: all welcome.</p>
+      <label>Rink (optional)
+        <select id="fbrink"><option value="">Not about one rink</option></select>
+      </label>
+      <label>What's up?
+        <textarea id="fbtext" maxlength="2000" required placeholder="e.g. Greenwood had no shinny at 7 PM Saturday"></textarea>
+      </label>
+      <label>Your email (optional, only if you'd like a reply)
+        <input type="email" id="fbemail" maxlength="200" autocomplete="email">
+      </label>
+      <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="fbwebsite" tabindex="-1" autocomplete="off"></label></div>
+      <p class="msg" id="fbmsg" role="status"></p>
+      <div class="actions">
+        <button type="button" id="fbcancel">Close</button>
+        <button type="submit" class="primary" id="fbsend">Send</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer id="footer">
+    Questions or feedback: <a href="mailto:feedback@torontoodrfinder.ca">feedback@torontoodrfinder.ca</a><br>
     Data: <a href="https://open.toronto.ca/dataset/registered-programs-and-drop-in-courses-offering/" target="_blank" rel="noopener">City of Toronto Open Data</a>
     (Open Government Licence – Toronto). Not affiliated with the City.
   </footer>
@@ -747,6 +786,55 @@
     }
   }
   init();
+
+  // ---------- feedback form ----------
+  const fb = $("fb");
+  let fbOpenedAt = 0;
+  $("fbopen").addEventListener("click", () => {
+    const sel = $("fbrink");
+    sel.length = 1;
+    Object.entries(RINKS).filter(([id]) => HAS_SESSIONS.has(+id))
+      .sort((a, b) => a[1].name.localeCompare(b[1].name))
+      .forEach(([id, r]) => sel.add(new Option(r.name, id)));
+    if (el.rink.value) sel.value = el.rink.value;
+    $("fbmsg").textContent = ""; $("fbmsg").className = "msg";
+    $("fbsend").disabled = false;
+    fbOpenedAt = Date.now();
+    fb.showModal();
+    $("fbtext").focus();
+  });
+  $("fbcancel").addEventListener("click", () => fb.close());
+  fb.addEventListener("click", (e) => { if (e.target === fb) fb.close(); });
+  $("fbform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("fbmsg");
+    const text = $("fbtext").value.trim();
+    const email = $("fbemail").value.trim();
+    if (text.length < 3) { msg.className = "msg bad"; msg.textContent = "Please write a few words first."; return; }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.className = "msg bad"; msg.textContent = "That email doesn't look right. You can also leave it blank."; return; }
+    $("fbsend").disabled = true;
+    msg.className = "msg"; msg.textContent = "Sending…";
+    const rinkId = $("fbrink").value;
+    try {
+      const r = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text, email, rinkId, rinkName: rinkId ? RINKS[rinkId]?.name || "" : "",
+          website: $("fbwebsite").value, elapsed: Date.now() - fbOpenedAt, page: location.href,
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Something went wrong.");
+      msg.className = "msg ok"; msg.textContent = "Thanks! Your note is on its way.";
+      $("fbtext").value = ""; $("fbemail").value = "";
+      setTimeout(() => fb.close(), 1800);
+    } catch (err) {
+      msg.className = "msg bad";
+      msg.textContent = `${err.message} You can also email feedback@torontoodrfinder.ca.`;
+      $("fbsend").disabled = false;
+    }
+  });
 
   const bio = $("bio");
   $("who").addEventListener("click", () => bio.showModal());
