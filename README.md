@@ -20,3 +20,6 @@ Connect the GitHub repo in Cloudflare under **Workers & Pages → Create → Imp
 
 ## Rinks
 Rinks are not hard-coded: any location with a shinny or pick-up hockey session shows up automatically.
+
+## Feedback form
+`/api/feedback` emails notes through Cloudflare Email Routing (`send_email` binding `FEEDBACK_EMAIL`). The recipient is the `FEEDBACK_TO` **secret** set on the Worker in the Cloudflare dashboard (Settings → Variables and Secrets). Secrets survive Git deploys; never put the address in this repo.
