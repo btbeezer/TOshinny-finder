@@ -20,6 +20,9 @@
     "bindings": [{ "name": "STORE", "class_name": "Store" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  // Feedback form mail goes out through Cloudflare Email Routing. The recipient comes
+  // from the FEEDBACK_TO secret (set in the dashboard), so no address lives here.
+  "send_email": [{ "name": "FEEDBACK_EMAIL" }],
   // Refresh the saved copy every 2 minutes (a slice of rinks each time; see refresh()).
   "triggers": { "crons": ["*/2 * * * *"] }
 }
