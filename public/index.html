@@ -135,7 +135,6 @@
   .banner strong { display: block; margin-bottom: 2px; }
   .closures { margin-top: 30px; }
   .closures .showall { display: block; margin: 0 0 10px; font-size: 0.85rem; color: var(--accent); text-decoration: underline; opacity: 1; }
-  #todaybox a { color: inherit; font-weight: 700; }
   .closures h2 { font-size: 1.1rem; margin: 0 0 4px; }
   .closures .sub { color: var(--muted); font-size: 0.8rem; margin: 0 0 10px; }
   .closure { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 0.9rem; }
@@ -311,7 +310,6 @@
   </form>
 
   <p class="disclaimer">⚠ Always check the City's site before heading out.</p>
-  <div id="todaybox"></div>
   <div id="alertbox"></div>
   <p class="count" id="source"></p>
   <p class="count" id="count"></p>
@@ -483,7 +481,7 @@
     const area = el.area.value, indoor = el.indoor.checked;
     const label = (id, r) => {
       const c = CLOSURES[id];
-      return r.name + (r.indoor ? " (indoor)" : "") + (c ? (c.closed ? " ⛔ closed" : " ⚠ alert") : "");
+      return r.name + (r.indoor ? " (indoor)" : "") + (c ? (c.closed ? " ⛔ closed" : " ⚠️ alert") : "");
     };
     const inView = Object.entries(RINKS)
       .filter(([, r]) => (!area || r.area === area) && (indoor || !r.indoor))
@@ -590,7 +588,7 @@
       card.querySelector(".where").textContent = [r.where, r.area].filter(Boolean).join(" · ");
       card.querySelector(".t").textContent = s.title;
       if (s.note) card.querySelector(".n").textContent = s.note;
-      if (c) card.querySelector(".cl").textContent = (c.closed ? "⛔ Rink closed" : "⚠ Alert") + (c.reason ? `: ${c.reason}` : "");
+      if (c) card.querySelector(".cl").textContent = (c.closed ? "⛔ Rink closed" : "⚠️ Alert") + (c.reason ? `: ${c.reason}` : "");
       frag.appendChild(card);
     }
     el.list.replaceChildren(frag);
@@ -686,7 +684,6 @@
   let showAllClosures = false;
   const isToday = (it) => String(it.posted || "").slice(0, 10) === torontoNow().date;
   function renderClosures() {
-    renderToday();
     const sel = el.rink.value, area = el.area.value, indoor = el.indoor.checked;
     const all = closureItems;
     const closureItemsShown = showAllClosures ? all : all.filter((it) => {
@@ -725,32 +722,13 @@
       d.className = "closure" + (it.closed ? " bad" : "") + (sel && String(it.loc) === sel ? " mine" : "");
       d.innerHTML = `<div class="what"></div><div class="why"></div><div class="meta"></div>`;
       const ours = RINKS[it.loc];
-      d.querySelector(".what").textContent = (it.closed ? "⛔ Closed: " : "⚠ Alert: ") + (ours ? ours.name : it.name) + (isToday(it) ? " (posted today)" : "");
+      d.querySelector(".what").textContent = (it.closed ? "⛔ Closed: " : "⚠️ Alert: ") + (ours ? ours.name : it.name) + (isToday(it) ? " (posted today)" : "");
       d.querySelector(".why").textContent = why(it);
       d.querySelector(".meta").textContent = [ours ? it.name : "", it.posted ? `Posted ${fmtDate(it.posted.slice(0, 10), { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(" · ");
       frag.appendChild(d);
     }
     el.closures.replaceChildren(frag);
   }
-  // Top-of-page heads-up for closures and alerts the City posted today (rain, soft ice),
-  // citywide for outdoor rinks (plus arenas when "Include indoor arenas" is ticked).
-  function renderToday() {
-    const box = $("todaybox");
-    const indoor = el.indoor.checked;
-    const items = closureItems.filter((it) => isToday(it) && (indoor || !(RINKS[it.loc] ? RINKS[it.loc].indoor : it.indoor)));
-    if (!items.length) { box.replaceChildren(); return; }
-    const names = items.map((it) => RINKS[it.loc]?.name || it.name.replace(/\s+-\s+.*$/, ""));
-    const closedN = items.filter((it) => it.closed).length;
-    const b = document.createElement("div");
-    b.className = "banner " + (closedN ? "bad" : "warn");
-    b.innerHTML = `<strong></strong><span></span> <a href="#closures-section">See details</a>`;
-    b.querySelector("strong").textContent = closedN
-      ? `⛔ Today: ${closedN} rink${closedN === 1 ? "" : "s"} closed${items.length > closedN ? `, ${items.length - closedN} with ${items.length - closedN === 1 ? "an alert" : "alerts"}` : ""}`
-      : `⚠ Today: ${items.length} rink alert${items.length === 1 ? "" : "s"}`;
-    b.querySelector("span").textContent = names.join(", ") + ".";
-    box.replaceChildren(b);
-  }
-
   function renderAlert() {
     const sel = el.rink.value;
     const c = sel && CLOSURES[sel];
@@ -758,7 +736,7 @@
     const b = document.createElement("div");
     b.className = "banner " + (c.closed ? "bad" : "warn");
     b.innerHTML = "<strong></strong><span></span>";
-    b.querySelector("strong").textContent = c.closed ? `⛔ ${RINKS[sel]?.name || c.name} is closed right now` : `⚠ Alert for ${RINKS[sel]?.name || c.name}`;
+    b.querySelector("strong").textContent = c.closed ? `⛔ ${RINKS[sel]?.name || c.name} is closed right now` : `⚠️ Alert for ${RINKS[sel]?.name || c.name}`;
     b.querySelector("span").textContent = why(c) + (c.closed ? ". Don't make the trip until the City reopens it." : "");
     el.alertbox.replaceChildren(b);
     renderClosures();
