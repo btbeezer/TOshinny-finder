@@ -486,7 +486,7 @@
       .sort((a, b) => a[1].name.localeCompare(b[1].name))
       .forEach(([id, r]) => {
         const c = CLOSURES[id];
-        el.rink.add(new Option(r.name + (r.indoor ? " (indoor)" : "") + (c && c.closed ? " ⛔ closed" : ""), id));
+        el.rink.add(new Option(r.name + (r.indoor ? " (indoor)" : "") + (c ? (c.closed ? " ⛔ closed" : " ⚠ alert") : ""), id));
       });
     el.rink.value = [...el.rink.options].some((o) => o.value === keep) ? keep : "";
   }
