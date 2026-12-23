@@ -479,15 +479,24 @@
 
   function fillRinks() {
     const keep = el.rink.value;
-    el.rink.length = 1;
+    while (el.rink.children.length > 1) el.rink.lastChild.remove();
     const area = el.area.value, indoor = el.indoor.checked;
-    Object.entries(RINKS)
-      .filter(([id, r]) => HAS_SESSIONS.has(+id) && (!area || r.area === area) && (indoor || !r.indoor))
-      .sort((a, b) => a[1].name.localeCompare(b[1].name))
-      .forEach(([id, r]) => {
-        const c = CLOSURES[id];
-        el.rink.add(new Option(r.name + (r.indoor ? " (indoor)" : "") + (c ? (c.closed ? " ⛔ closed" : " ⚠ alert") : ""), id));
-      });
+    const label = (id, r) => {
+      const c = CLOSURES[id];
+      return r.name + (r.indoor ? " (indoor)" : "") + (c ? (c.closed ? " ⛔ closed" : " ⚠ alert") : "");
+    };
+    const inView = Object.entries(RINKS)
+      .filter(([, r]) => (!area || r.area === area) && (indoor || !r.indoor))
+      .sort((a, b) => a[1].name.localeCompare(b[1].name));
+    inView.filter(([id]) => HAS_SESSIONS.has(+id)).forEach(([id, r]) => el.rink.add(new Option(label(id, r), id)));
+    // Rinks with only leisure skating still get listed, so people can check them for closures.
+    const noShinny = inView.filter(([id, r]) => !HAS_SESSIONS.has(+id) && !/^Location \d+$/.test(r.name));
+    if (noShinny.length) {
+      const g = document.createElement("optgroup");
+      g.label = "No shinny listed (leisure skate only)";
+      noShinny.forEach(([id, r]) => g.appendChild(new Option(label(id, r), id)));
+      el.rink.appendChild(g);
+    }
     el.rink.value = [...el.rink.options].some((o) => o.value === keep) ? keep : "";
   }
 
@@ -534,6 +543,11 @@
     if (!shown.length) {
       el.count.textContent = "";
       const next = date ? [...availableDates].sort().find((d) => d > date) : null;
+      if (rink && !HAS_SESSIONS.has(+rink)) {
+        el.list.innerHTML = `<p class="status"></p>`;
+        el.list.firstChild.textContent = `The City doesn't list any shinny at ${RINKS[rink]?.name || "this rink"}. It's leisure skating only.`;
+        return;
+      }
       const when = !date ? "" : date === now.date ? " left today" : ` on ${fmtDate(date, { weekday: "long", month: "long", day: "numeric" })}`;
       el.list.innerHTML = `<p class="status">No shinny sessions${when} for these filters.` +
         (next ? `<br><button type="button" id="nextday">See the next one: ${fmtDate(next, { weekday: "short", month: "short", day: "numeric" })}</button>` : "") + `</p>`;
