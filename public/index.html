@@ -134,6 +134,8 @@
   .banner.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
   .banner strong { display: block; margin-bottom: 2px; }
   .closures { margin-top: 30px; }
+  .closures .showall { display: block; margin: 0 0 10px; font-size: 0.85rem; color: var(--accent); text-decoration: underline; opacity: 1; }
+  #todaybox a { color: inherit; font-weight: 700; }
   .closures h2 { font-size: 1.1rem; margin: 0 0 4px; }
   .closures .sub { color: var(--muted); font-size: 0.8rem; margin: 0 0 10px; }
   .closure { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 0.9rem; }
@@ -309,6 +311,7 @@
   </form>
 
   <p class="disclaimer">⚠ Always check the City's site before heading out.</p>
+  <div id="todaybox"></div>
   <div id="alertbox"></div>
   <p class="count" id="source"></p>
   <p class="count" id="count"></p>
@@ -637,7 +640,13 @@
       const r = await fetch("/api/closures", { headers: { Accept: "application/json" }, cache: "no-store" });
       if (!r.ok) throw new Error(`Closures feed returned ${r.status}`);
       const j = await r.json();
-      closureItems = j.items || [];
+      closureItems = (j.items || []).map((it) => {
+        // The City often posts weather closures as an "Alert" whose note says the rink is
+        // closed (e.g. "closed due to soft ice"). Treat those as closed.
+        const saysClosed = !it.closed && /\bclosed\b|\bclosure\b|not open|unsafe/i.test(`${it.comments} ${it.reason}`) && !/partial|change ?rooms?|washroom|bathroom|lobby|elevator/i.test(it.comments);
+        return { ...it, closed: it.closed || saysClosed, alertClosed: saysClosed };
+      });
+      closureItems.sort((a, b) => (b.closed - a.closed) || String(b.posted).localeCompare(String(a.posted)));
       CLOSURES = {};
       for (const it of closureItems) {
         const cur = CLOSURES[it.loc];
@@ -660,10 +669,13 @@
     else if (it.comments && norm(it.comments) !== norm(it.reason)) parts[0] = it.comments;
     return parts.filter(Boolean).join(". ").replace(/\.\s*\./g, ".").trim();
   }
+  let showAllClosures = false;
+  const isToday = (it) => String(it.posted || "").slice(0, 10) === torontoNow().date;
   function renderClosures() {
+    renderToday();
     const sel = el.rink.value, area = el.area.value, indoor = el.indoor.checked;
     const all = closureItems;
-    const closureItemsShown = all.filter((it) => {
+    const closureItemsShown = showAllClosures ? all : all.filter((it) => {
       const r = RINKS[it.loc];
       const itArea = r ? r.area : it.area;
       const itIndoor = r ? r.indoor : it.indoor;
@@ -673,30 +685,58 @@
       return true;
     });
     const scope = (sel ? `for ${RINKS[sel]?.name || "this rink"}` : area ? `in ${area}` : "") + (!sel && !indoor ? `${area ? " " : ""}at outdoor rinks` : "");
+    const toggle = () => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "who showall";
+      b.textContent = showAllClosures ? "Show only the rinks I'm looking at" : `Show all ${all.length} closures and alerts in the city`;
+      b.addEventListener("click", () => { showAllClosures = !showAllClosures; renderClosures(); });
+      return b;
+    };
     if (all.length && !closureItemsShown.length) {
-      el.closures.innerHTML = `<p class="sub">No closures or alerts ${scope || "for these rinks"} right now. 🎉 (${all.length} elsewhere, not shown.)</p>`;
+      el.closures.innerHTML = `<p class="sub">No closures or alerts ${scope || "for these rinks"} right now. 🎉</p>`;
+      el.closures.appendChild(toggle());
       return;
     }
     if (!closureItems.length) { el.closures.innerHTML = el.closuresub.textContent.startsWith("Couldn't") ? "" : `<p class="sub">No closures or alerts posted right now. 🎉</p>`; return; }
     const frag = document.createDocumentFragment();
-    if (scope) {
+    if (scope && !showAllClosures) {
       const note = document.createElement("p");
       note.className = "sub";
-      note.textContent = `Showing closures ${scope}` + (all.length > closureItemsShown.length ? ` (${all.length - closureItemsShown.length} more elsewhere, not shown).` : ".");
+      note.textContent = `Showing closures ${scope}` + (all.length > closureItemsShown.length ? ` (${all.length - closureItemsShown.length} more elsewhere).` : ".");
       frag.appendChild(note);
     }
+    if (all.length > closureItemsShown.length || showAllClosures) frag.appendChild(toggle());
     for (const it of closureItemsShown) {
       const d = document.createElement("div");
       d.className = "closure" + (it.closed ? " bad" : "") + (sel && String(it.loc) === sel ? " mine" : "");
       d.innerHTML = `<div class="what"></div><div class="why"></div><div class="meta"></div>`;
       const ours = RINKS[it.loc];
-      d.querySelector(".what").textContent = (it.closed ? "⛔ Closed: " : "⚠ Alert: ") + (ours ? ours.name : it.name);
+      d.querySelector(".what").textContent = (it.closed ? "⛔ Closed: " : "⚠ Alert: ") + (ours ? ours.name : it.name) + (isToday(it) ? " (posted today)" : "");
       d.querySelector(".why").textContent = why(it);
       d.querySelector(".meta").textContent = [ours ? it.name : "", it.posted ? `Posted ${fmtDate(it.posted.slice(0, 10), { month: "short", day: "numeric" })}` : ""].filter(Boolean).join(" · ");
       frag.appendChild(d);
     }
     el.closures.replaceChildren(frag);
   }
+  // Top-of-page heads-up for closures and alerts the City posted today (rain, soft ice),
+  // citywide for outdoor rinks (plus arenas when "Include indoor arenas" is ticked).
+  function renderToday() {
+    const box = $("todaybox");
+    const indoor = el.indoor.checked;
+    const items = closureItems.filter((it) => isToday(it) && (indoor || !(RINKS[it.loc] ? RINKS[it.loc].indoor : it.indoor)));
+    if (!items.length) { box.replaceChildren(); return; }
+    const names = items.map((it) => RINKS[it.loc]?.name || it.name.replace(/\s+-\s+.*$/, ""));
+    const closedN = items.filter((it) => it.closed).length;
+    const b = document.createElement("div");
+    b.className = "banner " + (closedN ? "bad" : "warn");
+    b.innerHTML = `<strong></strong><span></span> <a href="#closures-section">See details</a>`;
+    b.querySelector("strong").textContent = closedN
+      ? `⛔ Today: ${closedN} rink${closedN === 1 ? "" : "s"} closed${items.length > closedN ? `, ${items.length - closedN} with ${items.length - closedN === 1 ? "an alert" : "alerts"}` : ""}`
+      : `⚠ Today: ${items.length} rink alert${items.length === 1 ? "" : "s"}`;
+    b.querySelector("span").textContent = names.join(", ") + ".";
+    box.replaceChildren(b);
+  }
+
   function renderAlert() {
     const sel = el.rink.value;
     const c = sel && CLOSURES[sel];
