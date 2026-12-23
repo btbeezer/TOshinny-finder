@@ -21,6 +21,8 @@ const SESSION_FIELDS = [
 // Ice hockey drop-ins only: shinny and "Pick Up Hockey", not ball hockey.
 const IS_ICE_HOCKEY = /shinny|pick[\s-]?up hockey/i;
 
+const SITE_HOST = "torontoodrfinder.ca";
+
 const CACHE_SECONDS = 6 * 60 * 60;
 
 // The City lumps "Toronto and East York" together. We split it at the Don Valley
@@ -56,6 +58,13 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // One official address for Google: send page visits on www and *.workers.dev to
+    // https://torontoodrfinder.ca. API calls are left alone so nothing that uses them breaks.
+    if (url.hostname !== SITE_HOST && !url.pathname.startsWith("/api/") &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        (url.hostname === `www.${SITE_HOST}` || url.hostname.endsWith(".workers.dev"))) {
+      return Response.redirect(`https://${SITE_HOST}${url.pathname}${url.search}`, 301);
+    }
     if (url.pathname === "/api/schedule" && request.method === "GET") {
       return schedule(request, ctx);
     }

@@ -1,10 +1,34 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-CA">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Magnin's Magic ODR Finder</title>
-<meta name="description" content="Drop-in shinny times at Toronto's outdoor rinks, from City of Toronto open data.">
+<title>Toronto Shinny Times at Outdoor Rinks | Magnin's Magic ODR Finder</title>
+<meta name="description" content="Free, up-to-date drop-in shinny and pick-up hockey times at every City of Toronto outdoor rink. Filter by age, area, rink and date, with live rink closures.">
+<link rel="canonical" href="https://torontoodrfinder.ca/">
+<meta name="theme-color" content="#1d5fd1">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Magnin's Magic ODR Finder">
+<meta property="og:title" content="Toronto Shinny Times at Outdoor Rinks">
+<meta property="og:description" content="Drop-in shinny times at every City of Toronto outdoor rink, by age, area, rink and date, with live closures.">
+<meta property="og:url" content="https://torontoodrfinder.ca/">
+<meta property="og:image" content="https://torontoodrfinder.ca/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Cartoon hockey stick, Magnin, puck and skate above the words Magnin's Magic ODR Finder">
+<meta property="og:locale" content="en_CA">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Magnin's Magic ODR Finder",
+  "alternateName": "Toronto ODR Finder",
+  "url": "https://torontoodrfinder.ca/",
+  "description": "Drop-in shinny and pick-up hockey times at City of Toronto outdoor rinks, with live rink closures.",
+  "inLanguage": "en-CA"
+}
+</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏒</text></svg>">
 <style>
   :root {
@@ -31,6 +55,7 @@
   .art .magnin { height: 112px; }
   h1 { font-size: 1.7rem; margin: 8px 0 0; letter-spacing: -0.01em; line-height: 1.15; }
   h1 .magic { color: var(--accent); }
+  .tagline { margin: 4px 0 0; color: var(--muted); font-size: 0.95rem; font-weight: 600; }
 
   .intro { color: var(--muted); margin: 0 0 16px; font-size: 0.95rem; }
   .intro a { color: var(--accent); }
@@ -238,6 +263,7 @@
       </svg>
     </div>
     <h1>Magnin's <span class="magic">Magic</span> ODR Finder</h1>
+    <p class="tagline">Toronto drop-in shinny times at every outdoor rink</p>
   </header>
 
   <p class="intro">
@@ -287,6 +313,7 @@
   <p class="count" id="source"></p>
   <p class="count" id="count"></p>
   <div id="list"><p class="status">Loading schedule…</p></div>
+  <noscript><p class="status">This page needs JavaScript to show the schedule. You can also check the <a href="https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-recreation-service-alerts/outdoor-rink-closures-service-alerts/">City's rink page</a>.</p></noscript>
 
   <section class="closures" id="closures-section" aria-live="polite">
     <h2>Rink closures &amp; alerts</h2>

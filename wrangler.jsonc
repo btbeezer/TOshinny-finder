@@ -5,7 +5,9 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./public",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // Let the Worker see page requests first so it can redirect www/workers.dev.
+    "run_worker_first": true
   },
   // The site's own domain (registered in the same Cloudflare account).
   "routes": [
