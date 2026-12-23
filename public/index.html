@@ -170,6 +170,9 @@
   footer a { color: var(--muted); }
   .disclaimer { font-weight: 700; font-size: 0.9rem; margin: -6px 0 12px; text-align: center; }
   @media (max-width: 420px) { .art { gap: 2px; } .art svg { height: 64px; } .art .puck { height: 42px; } .art .magnin { height: 84px; } h1 { font-size: 1.45rem; } }
+  #alertbox .cityline { margin-top: 6px; }
+  #alertbox .citylink { color: inherit; font-weight: 700; text-decoration: underline; }
+  #alertbox .cityline small { opacity: .85; }
 </style>
 </head>
 <body>
@@ -738,6 +741,19 @@
     b.innerHTML = "<strong></strong><span></span>";
     b.querySelector("strong").textContent = c.closed ? `⛔ ${RINKS[sel]?.name || c.name} is closed right now` : `⚠️ Alert for ${RINKS[sel]?.name || c.name}`;
     b.querySelector("span").textContent = why(c) + (c.closed ? ". Don't make the trip until the City reopens it." : "");
+    // The City's rink page can't open straight onto its alert pop-up, so link the page
+    // and say which button shows the alert.
+    const a = document.createElement("a");
+    a.className = "citylink";
+    a.href = `https://www.toronto.ca/explore-enjoy/parks-recreation/places-spaces/parks-and-recreation-facilities/location/?id=${encodeURIComponent(sel)}`;
+    a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "See it on the City's site ›";
+    const hint = document.createElement("small");
+    hint.textContent = " Tap \u201cView Alerts and Closures\u201d near the top of the City's page.";
+    const line = document.createElement("div");
+    line.className = "cityline";
+    line.append(a, hint);
+    b.append(line);
     el.alertbox.replaceChildren(b);
     renderClosures();
   }
