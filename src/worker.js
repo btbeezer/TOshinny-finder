@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { EmailMessage } from "cloudflare:email";
+import { rinkRoutes } from "./rinks.js";
 
 // Cloudflare Worker: serves the static site from ./public and answers GET /api/schedule.
 // /api/schedule pulls every drop-in shinny and pick-up hockey session in the City of
@@ -87,6 +88,10 @@ export default {
     if (url.pathname === "/api/closures" && request.method === "GET") {
       return closures(env);
     }
+    if (request.method === "GET" || request.method === "HEAD") {
+      const res = await rinkRoutes(url, store(env));
+      if (res) return res;
+    }
     return env.ASSETS.fetch(request);
   },
 };
@@ -124,7 +129,7 @@ const ageNum = (v) => {
 
 async function schedule(request, ctx) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/schedule?v=5", request.url).toString());
+  const cacheKey = new Request(new URL("/api/schedule?v=6", request.url).toString());
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
@@ -190,7 +195,7 @@ async function buildSchedule() {
       ? await ckan({
           resource_id: LOCATIONS,
           filters: JSON.stringify({ "Location ID": ids }),
-          fields: "Location ID,Location Name,District,Intersection,Postal Code",
+          fields: "Location ID,Location Name,District,Intersection,Postal Code,Street No,Street No Suffix,Street Name,Street Type,Street Direction",
           limit: "5000",
         })
       : [];
@@ -204,6 +209,9 @@ async function buildSchedule() {
       rinks[id].name = clean(r["Location Name"]) || rinks[id].name;
       rinks[id].area = clean(r["District"]);
       rinks[id].where = clean(r["Intersection"]);
+      rinks[id].addr = clean(r["Street No"]) && clean(r["Street Name"])
+        ? clean(r["Street No"]) + ["Street No Suffix", "Street Name", "Street Type", "Street Direction"].map((k) => clean(r[k])).filter(Boolean).map((v) => ` ${v}`).join("")
+        : "";
       rinks[id].area = areaFor(id, rinks[id].area, clean(r["Postal Code"]));
     }
 
@@ -370,6 +378,7 @@ function json(obj, status = 200, extra = {}) {
 // copy from /api/snapshot. If the City doesn't answer, the last good copy is kept.
 const RINKS_PER_RUN = 8;
 const META_MAX_AGE = 6 * 60 * 60 * 1000;
+const META_VERSION = 2; // raise this when the saved rink details change, to refresh them right away
 const CHUNK = 1500; // open data rows per stored value
 
 export class Store extends DurableObject {
@@ -402,10 +411,10 @@ async function refresh(env) {
   const state = got.state || { cursor: 0 };
   let meta = got.meta;
 
-  if (!meta || Date.now() - Date.parse(meta.fetched) > META_MAX_AGE) {
+  if (!meta || meta.version !== META_VERSION || Date.now() - Date.parse(meta.fetched) > META_MAX_AGE) {
     try {
       const fresh = await buildSchedule();
-      const entries = { meta: { fetched: fresh.fetched, rinks: fresh.rinks, chunks: Math.ceil(fresh.sessions.length / CHUNK) } };
+      const entries = { meta: { version: META_VERSION, fetched: fresh.fetched, rinks: fresh.rinks, chunks: Math.ceil(fresh.sessions.length / CHUNK) } };
       for (let i = 0; i * CHUNK < fresh.sessions.length; i++) entries[`od:${i}`] = fresh.sessions.slice(i * CHUNK, (i + 1) * CHUNK);
       entries.state = { ...state, metaRun: now };
       await db.putMany(entries);

@@ -166,6 +166,8 @@
   dialog.fb .msg { font-size: 0.9rem; margin: 8px 0 0; }
   dialog.fb .msg.bad { color: var(--bad); }
   dialog.fb .msg.ok { color: var(--now); font-weight: 600; }
+  .byrink { text-align: center; margin: 24px 0 0; font-weight: 600; }
+  .byrink a { color: var(--accent); }
   footer { color: var(--muted); font-size: 0.8rem; margin-top: 28px; text-align: center; }
   footer a { color: var(--muted); }
   .disclaimer { font-weight: 700; font-size: 0.9rem; margin: -6px 0 12px; text-align: center; }
@@ -331,6 +333,8 @@
     <form method="dialog"><button>Back to the ice</button></form>
   </dialog>
 
+  <p class="byrink"><a href="/rinks">See each outdoor rink's own page</a></p>
+
   <button type="button" class="fbbtn" id="fbopen">Spot a wrong time? Tell us</button>
   <dialog class="fb" id="fb" aria-labelledby="fb-title">
     <form id="fbform" novalidate>
@@ -475,6 +479,14 @@
       fillRinks();
       if (f.rink && [...el.rink.options].some((o) => o.value === f.rink)) el.rink.value = f.rink;
     } catch (_) {}
+    // A rink page links here as /?rink=343: open with that rink picked.
+    const asked = new URLSearchParams(location.search).get("rink");
+    if (asked && RINKS[asked]) {
+      el.area.value = "";
+      if (RINKS[asked].indoor) el.indoor.checked = true;
+      fillRinks();
+      el.rink.value = asked;
+    }
   }
 
   function fillRinks() {

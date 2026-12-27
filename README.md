@@ -9,6 +9,7 @@ This is a Cloudflare Worker that serves a static page. It shows City of Toronto 
   - `/api/live?ids=…`: live toronto.ca schedule for up to 9 rinks, used only for rinks with no saved copy yet.
   - `/api/schedule`: rinks plus the City's open data "Drop-in" table (the final fallback; it lags a few days).
   - `/api/closures`: rink closures and alerts (saved copy first, then the City feed).
+- `src/rinks.js`: a server-built page for each outdoor rink (`/rinks/<slug>`), the list at `/rinks`, and `/sitemap.xml`. It reads the same saved copy. Page addresses are fixed by Location ID in `SLUGS`; new rinks get one from their name.
 - `wrangler.jsonc`: Worker config. `name` must match the Worker's name in the Cloudflare dashboard.
 
 Live site: https://torontoodrfinder.ca (also https://toshinny-finder.btbeesley.workers.dev).
