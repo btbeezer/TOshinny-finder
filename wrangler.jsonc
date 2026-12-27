@@ -26,5 +26,12 @@
   // from the FEEDBACK_TO secret (set in the dashboard), so no address lives here.
   "send_email": [{ "name": "FEEDBACK_EMAIL" }],
   // Refresh the saved copy every 2 minutes (a slice of rinks each time; see refresh()).
-  "triggers": { "crons": ["*/2 * * * *"] }
+  "triggers": { "crons": ["*/2 * * * *"] },
+  // Test builds of pull requests. They get their own empty storage and, on purpose, no
+  // email binding, so a test build can never touch the live data or send mail.
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "STORE", "class_name": "Store" }]
+    }
+  }
 }
